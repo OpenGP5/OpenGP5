@@ -10,10 +10,16 @@ tool fixes that for one update session, in the DSP's RAM only (nothing is writte
      updater's own counting routine, already in RAM, and switches the DSP to that table;
   3. puts back the one word the misdirected timer had been counting in, and lets the DSP run on.
 
+On some pedals the stall also spoils the debugger's own reads of the DSP's flash (bit 7 of a word's low byte comes back
+cleared; found by garyservin), so the table read then looks like a different updater's. `save`, run once while the
+pedal runs normally, keeps a clean copy on this computer; `check` and `nudge` then use that copy, and accept the
+damaged read only when it differs from it in exactly that way.
+
 Then flash an OpenGP5 firmware in the same session (gp5tool.py flash ... --sections all), start the pedal again and
 run `gp5tool.py tickfix --apply`: the 4-byte fix in the DSP's updater, after which updates never stall again and J7 is
 no longer needed.
 
+  python3 tools/j7_nudge.py save       the pedal running normally: keep a clean copy of the table (reads only)
   python3 tools/j7_nudge.py check      connect over J7 and say what the DSP is doing (reads only)
   python3 tools/j7_nudge.py nudge      the fix above (the pedal in update mode, stalled)
 
@@ -24,6 +30,7 @@ directly -> pin 4 (SWDIO), GND -> pin 1. --adapter esp-prog for an ESP-Prog (FT2
 Nothing from Valeton's firmware is in this file: the table is read from the pedal and compared with a SHA-256.
 """
 import argparse, hashlib, os, re, shutil, socket, struct, subprocess, sys, tempfile, time
+from pathlib import Path
 
 OPENOCD_CFG = """
 gdb_port disabled
@@ -71,6 +78,9 @@ VTOR, DHCSR = 0xE000ED08, 0xE000EDF0
 TABLE_SHA = "dd88664ad865c2ac171a4ac26bfc939427a0abae1252e21554e9d4244cf02a4f"   # words 0..63 of the table
 HELPER_SHA = "00f14affeefab4bd711ef83de8b2ab030ab97e98f7d8b1c80b68bf6a4e264265"  # the routine's 10 bytes
 SYSTICK = 15                              # the timer's entry in the table
+TABLE_WORDS = 128
+READ_FAULT = 0x80                         # the bit the stall's read fault clears (bit 7 of a word's low byte)
+SAVED_TABLE = Path.home() / ".opengp5" / "j7-vector-table.bin"   # `save` keeps the clean copy here
 
 
 class Problem(Exception):
@@ -140,8 +150,31 @@ class OpenOCD:
         except OSError: pass
 
 
-def stalled_state(ocd):
-    """Halt and read what decides it. Returns (regs dict, list of problems). Leaves the DSP halted."""
+def table_ok(words): return hashlib.sha256(struct.pack("<64I", *words[:64])).hexdigest() == TABLE_SHA
+
+
+def only_read_fault(read, clean):
+    """True if every word read equals the clean one, or the clean one with the read fault's bit cleared."""
+    return len(read) == len(clean) and all(r == c or r == c & ~READ_FAULT for r, c in zip(read, clean))
+
+
+def load_saved(path):
+    """The clean table `save` kept, or None if there's none. Raises Problem if it's there but unusable."""
+    try: data = Path(path).read_bytes()
+    except FileNotFoundError: return None
+    if len(data) != 4 * TABLE_WORDS: raise Problem(f"{path} isn't a saved table (wrong size): delete it and run save again")
+    words = list(struct.unpack(f"<{TABLE_WORDS}I", data))
+    if not table_ok(words): raise Problem(f"{path} isn't the table this was made for: delete it and run save again")
+    return words
+
+
+NO_SAVED_HINT = ("If everything else matches the known stall, the stall may be spoiling the debugger's reads too: "
+                 "start the pedal normally, run `j7_nudge.py save`, then put it in update mode and try again.")
+
+
+def stalled_state(ocd, saved=None):
+    """Halt and read what decides it. Returns (regs dict, list of problems, the table to copy). Leaves the DSP halted.
+    saved: the clean table from `save`, or None."""
     ocd.cmd("halt 1000")
     regs = {r: ocd.reg(r) for r in ("pc", "msp", "lr", "r0", "r1")}
     bad = []
@@ -150,48 +183,71 @@ def stalled_state(ocd):
     if regs["lr"] != STALL_LR: bad.append(f"return address {regs['lr']:#010x}")
     if regs["r0"] != STALL_R0: bad.append(f"r0 {regs['r0']:#010x} (the counter it waits on)")
     if regs["r1"] != 0: bad.append(f"r1 {regs['r1']:#x} (ticks so far: not 0, so the timer does count)")
-    if bad: return regs, bad
+    if bad: return regs, bad, None
     if ocd.read32(STALL_MSP)[0] != 12: bad.append("the wait isn't the 12-tick one")
     if ocd.read32(VTOR)[0] != 0: bad.append("the vector table was already moved (nudged before?)")
     if ocd.read32(TICK_PTR)[0] != TICK: bad.append("the wait's counter pointer is different")
     helper = struct.pack("<5H", *ocd.read16(HELPER, 5))
     if hashlib.sha256(helper).hexdigest() != HELPER_SHA: bad.append("the counting routine in RAM is different")
-    table = struct.pack("<64I", *ocd.read32(0, 64))
-    if hashlib.sha256(table).hexdigest() != TABLE_SHA:
-        bad.append("the DSP's vector table isn't the one this was made for (a different updater)")
-    return regs, bad
+    live = ocd.read32(0, TABLE_WORDS)
+    table = live
+    if saved is not None:
+        if not only_read_fault(live, saved):
+            bad.append("the DSP's vector table differs from the saved copy by more than the stall's read fault")
+        table = saved
+    elif not table_ok(live):
+        bad.append("the DSP's vector table isn't the one this was made for (a different updater, or a damaged "
+                   "read: see below)")
+    return regs, bad, table
 
 
-def cmd_check(ocd):
+def cmd_save(ocd, path=SAVED_TABLE):
+    """The pedal running normally: read the table twice, check it, keep it. Reads only."""
+    a, b = ocd.read32(0, TABLE_WORDS), ocd.read32(0, TABLE_WORDS)
+    if a != b: raise Problem("two reads of the table differ: is the pedal running normally (not in update mode)?")
+    if not table_ok(a):
+        raise Problem("the DSP's vector table isn't the one this was made for. Run save with the pedal started "
+                      "normally (not in update mode); if it still says this, the updater is a different one: report it.")
+    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(struct.pack(f"<{TABLE_WORDS}I", *a))
+    print(f"Saved a clean copy of the DSP's vector table: {path}")
+    print("Now put the pedal in update mode, let a flash stall, and run check, then nudge.")
+    return 0
+
+
+def cmd_check(ocd, saved=None):
     info = ocd.cmd("dap info").strip().splitlines()
     print("connected over J7: " + (info[0] if info else "(no DAP info)"))
-    regs, bad = stalled_state(ocd)
+    regs, bad, _ = stalled_state(ocd, saved)
     print("registers: " + ", ".join(f"{k} {v:#010x}" for k, v in regs.items()))
     ocd.cmd("resume")
     if bad:
         print("Not the updater stall this fixes:\n  - " + "\n  - ".join(bad))
         print("(Normal when the pedal is running normally, or after `gp5tool.py tickfix --apply`.)")
+        if saved is None and any("vector table" in b for b in bad): print(NO_SAVED_HINT)
         return 1
-    print("The DSP's updater is stalled the known way: `j7_nudge.py nudge` gets it through this session.")
+    print("The DSP's updater is stalled the known way: `j7_nudge.py nudge` gets it through this session." +
+          (" (Using the saved copy of the table.)" if saved is not None else ""))
     return 0
 
 
-def cmd_nudge(ocd):
+def cmd_nudge(ocd, saved=None):
     if ocd.read32(DHCSR)[0] & 0x20000:
         raise Problem("the DSP was already halted (another debugger?): stop it and try again")
-    regs, bad = stalled_state(ocd)
+    regs, bad, table = stalled_state(ocd, saved)
     if bad:
         ocd.cmd("resume")
+        hint = "\n" + NO_SAVED_HINT if saved is None and any("vector table" in b for b in bad) else ""
         raise Problem("refusing, nothing changed: this isn't the known stall:\n  - " + "\n  - ".join(bad) +
                       "\nIs the pedal in update mode (hold the foot switch and PARA while plugging it in) and has "
-                      "nothing been nudged since it started?")
-    saved_copy = ocd.read32(TABLE_COPY, 128)
+                      "nothing been nudged since it started?" + hint)
+    saved_copy = ocd.read32(TABLE_COPY, TABLE_WORDS)
     saved_wrong = ocd.read32(WRONG)[0]
-    table = ocd.read32(0, 128)
+    table = list(table)
     table[SYSTICK] = HELPER | 1
     try:
         ocd.write32(TABLE_COPY, table)
-        if ocd.read32(TABLE_COPY, 128) != table: raise Problem("the table copy didn't read back")
+        if ocd.read32(TABLE_COPY, TABLE_WORDS) != table: raise Problem("the table copy didn't read back")
         ocd.write32(VTOR, [TABLE_COPY])
         if ocd.read32(VTOR)[0] != TABLE_COPY: raise Problem("the DSP didn't take the new table")
         ocd.write32(WRONG, [2])
@@ -211,15 +267,18 @@ def cmd_nudge(ocd):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("what", choices=["check", "nudge"])
+    ap.add_argument("what", choices=["save", "check", "nudge"])
     ap.add_argument("--openocd", default=shutil.which("openocd") or "openocd")
     ap.add_argument("--port", type=int, default=6666)
     ap.add_argument("--adapter", choices=sorted(ADAPTERS), default="ft232h")
+    ap.add_argument("--table", default=str(SAVED_TABLE), help="where save keeps the clean table (default: %(default)s)")
     a = ap.parse_args(argv)
     ocd = None
     try:
+        saved = None if a.what == "save" else load_saved(a.table)
         ocd = OpenOCD(a.openocd, a.port, a.adapter)
-        return cmd_check(ocd) if a.what == "check" else cmd_nudge(ocd)
+        if a.what == "save": return cmd_save(ocd, a.table)
+        return cmd_check(ocd, saved) if a.what == "check" else cmd_nudge(ocd, saved)
     except FileNotFoundError:
         print("OpenOCD isn't installed (or give its path with --openocd): see docs/platform/j7-recovery.md"); return 2
     except Problem as e:

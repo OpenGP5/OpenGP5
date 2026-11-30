@@ -86,6 +86,17 @@ cable as usual.
 
 Run these in the OpenGP5 folder (where `tools` is).
 
+**Before you start: save a clean copy of the DSP's vector table.** On some pedals the stall also spoils the
+debugger's own reads, so `check` and `nudge` need a copy read while the pedal runs normally. With the adapter wired
+to J7, plug the pedal in normally (no buttons held) and let it start, then run this. It only reads, and you only need
+to do it once:
+
+```bash
+python3 tools/j7_nudge.py save
+```
+
+Expected result: `Saved a clean copy of the DSP's vector table`. `check` and `nudge` use it from then on.
+
 **1. Enter update mode and check the status.** Unplug the pedal. Press and hold the **foot switch** and **PARA**.
 Plug it back in, then release both controls. Confirm the mode with the tool below; do not rely on the screen alone.
 A pedal on the BOOTLOAD screen may already be in update mode.
@@ -153,8 +164,14 @@ Run `gp5tool.py tickfix` to check the fix's state. Other flash faults still need
   - `pc ... isn't in the updater's wait`: the pedal isn't in update mode, or it isn't stalled (it may be a pedal
     that doesn't have this problem). Do step 1 again.
   - `the vector table was already moved`: you already ran `nudge` in this session: go on with step 4.
-  - `the DSP's vector table isn't the one this was made for`: your pedal's updater is a different version from
-    the one this fix was made on. **Stop here** and report it (below): nothing was changed.
+  - `the DSP's vector table isn't the one this was made for`: if you skipped `save`, do it now (Before you start),
+    then begin again at step 1. On some pedals the stall spoils the debugger's reads of the table, and the saved
+    copy gets around that (found by garyservin).
+  - `the DSP's vector table differs from the saved copy by more than the stall's read fault`: your pedal's updater
+    is a different version from the one this fix was made on. **Stop here** and report it (below): nothing was
+    changed.
+- **`save` says the vector table isn't the one this was made for**: make sure the pedal started normally (not in
+  update mode) and run it again. If it still says so, your pedal's updater is a different version: report it.
 - **`tickfix --apply` says the updater "isn't the known one"**: the same: report it, nothing was written.
 - **The flash in step 4 still stops**: unplug the pedal, start again at step 1, and report it with the output.
 
