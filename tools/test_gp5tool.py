@@ -188,6 +188,17 @@ class PortNames(unittest.TestCase):
         for n in ("GP-5", "GP-5 2", "GP-5:GP-5 MIDI 1 16:0", "GP-5 Bluetooth", "OpenGP5 Bluetooth"):
             self.assertFalse(gp5tool.is_open_port(n), n)
 
+    def test_gp50_is_not_a_gp5(self):                   # jopdorp, OpenGP5 #9: Valeton's GP-50 is named "GP-50"
+        for n in ("GP-50", "GP-50 2", "GP-50:GP-50 MIDI 1 20:0", "MIDIIN2 (GP-50)", "GP-50 Bluetooth"):
+            self.assertFalse(gp5tool.is_open_port(n) or gp5tool.is_pedal_port(n), n)
+        for n in ("GP-5", "GP-5 2", "GP-5:GP-5 MIDI 1 16:0", "OpenGP5", "GP-5 Open FW 1"):
+            self.assertTrue(gp5tool.is_pedal_port(n), n)
+
+        class Ports:
+            def names(self): return ["GP-50", "GP-50 2"]
+            def open(self, n): raise AssertionError("opened " + n)
+        self.assertEqual(gp5tool.find(Ports()), (None, None))
+
     def test_input_and_output_are_paired_on_every_system(self):
         class Mido:                                    # names as seen on macOS, Linux and Windows, 2026-11-10
             def __init__(self, outs, ins): self.o, self.i = outs, ins

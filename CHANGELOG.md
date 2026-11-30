@@ -5,6 +5,14 @@ From 1.0, no 1.x release breaks a firmware written for 1.0 (see Versions in the 
 
 Each entry says what changed in that release. Use the current guides to set up the tools or fix a failed flash.
 
+## Unreleased
+
+### Fixed
+
+- **A GP-5 port is matched by its exact name.** Launchpad, the web flasher, the phone remote and the tools looked for
+  "GP-5" anywhere in a port's name, so a connected Valeton GP-50 could be taken for a GP-5 and sent its update
+  commands. "GP-5" now only matches when no digit follows it. Reported by jopdorp.
+
 ## 1.0.0: USB audio, Bluetooth MIDI, a stable API
 
 Set `"platform": "1.0"` in `firmware.json`. Firmwares written for 0.7 or 0.8 build unchanged; they get USB audio

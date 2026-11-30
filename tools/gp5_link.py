@@ -80,7 +80,7 @@ def open_link():
     ports = MidiPorts()
     want = os.environ.get("GP5_PORT")                      # e.g. GP5_PORT="OpenGP5 Bluetooth" for the pedal over Bluetooth
     names = [n for n in ports.names()
-             if ((want in n and (want != "GP-5" or not gp5tool.is_open_port(n))) if want else gp5tool.is_open_port(n))]
+             if ((gp5tool.has_name(n, want) and (want != "GP-5" or not gp5tool.is_open_port(n))) if want else gp5tool.is_open_port(n))]
     if not names: sys.exit("no GP-5 running the open firmware found on USB")
     return ports.open(names[0])
 
