@@ -65,6 +65,7 @@ async function connect() {
     setState(S.remote.fw.title || S.conn.device.name || "Connected", "on");
     $("start").hidden = true; $("disconnect").hidden = false;
     render();
+    S.remote.readOwnNames().then((ok) => { if (ok && S.remote) renderPresets(true); }).catch(() => {});   // Dreamcatcher's names
     say(`Connected. ${S.remote.fw.title}${S.remote.fw.version ? " " + S.remote.fw.version : ""}.`);
     S.timer = setInterval(poll, POLL_MS);
   } catch (e) {

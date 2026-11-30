@@ -40,9 +40,19 @@ needs compilers:
 | [Dreamcatcher](https://github.com/OpenGP5/Dreamcatcher) | Ambient textures: a micro-looper, a glitch delay that smears into reverb, grains |
 | [Tremolo](firmwares/tremolo/) | The example firmware: small enough to read in one sitting |
 
+<p align="center"><img src="docs/assets/readme-firmwares.webp" alt="The pedal's screen running NAM Loader (the capture Crunch), Dreamcatcher (the wet channel's TIME at 436 ms) and the tremolo (its RATE, DEPTH, SHAPE and PRESET menu)" width="820"></p>
+
 Flash them with **[OpenGP5 Launchpad](https://github.com/OpenGP5/Launchpad)**, the desktop app (it also loads
 captures, edits presets and backs up the pedal), or with the **[web flasher](https://opengp5.github.io/flasher/)**
 in Chrome, Edge or Opera. Step by step: [Get started](https://opengp5.github.io/docs/get-started/).
+
+<p align="center"><img src="docs/assets/readme-launchpad.webp" alt="OpenGP5 Launchpad's Tones page: NAM Loader's captures and IRs, one capture's input level, gate and EQ, and the pedal drawn with its screen" width="820"></p>
+
+Firmwares with Bluetooth (Dreamcatcher, the tremolo) can be played from a phone, too: the
+**[phone remote](https://opengp5.github.io/remote/)** is a web page that switches presets and turns every setting.
+And every firmware built on 1.0 makes the pedal a [USB audio interface](https://opengp5.github.io/docs/get-started/usb-audio/).
+
+<p align="center"><img src="docs/assets/readme-remote.webp" alt="The phone remote: Dreamcatcher's presets as pads and its settings as knobs, in dark and light, and the tremolo" width="640"></p>
 
 ## Write your own
 

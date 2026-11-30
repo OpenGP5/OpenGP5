@@ -61,7 +61,7 @@ test("notes and controllers from the pedal go to onMidi, not to the command repl
 test("identify over Bluetooth asks again when the first answers are lost", async () => {
   const fake = new FakeBlePedal(DREAMCATCHER, { dropFirst: 2 }), link = await bleLink(fake.characteristic, quick);
   const fw = await identify(link);
-  assert.equal(fw.title, "Dreamcatcher"); assert.equal(fw.version, "1.4.0"); assert.equal(fw.name, "dreamcatcher");
+  assert.equal(fw.title, "Dreamcatcher"); assert.equal(fw.version, "1.5.0"); assert.equal(fw.name, "dreamcatcher");
 });
 
 test("Dreamcatcher: descriptions by group, live changes, its own presets (load, save)", async () => {
@@ -81,7 +81,10 @@ test("Dreamcatcher: descriptions by group, live changes, its own presets (load, 
   assert.equal(fake.vals[1], 255);
   // presets through DC_P_PRESET / DC_P_SAVE
   assert.equal(r.presetKind, "firmware");
-  assert.deepEqual(r.presets.used, [true, false, true, false, false, false, false, false]);
+  assert.deepEqual(r.presets.used, [true, true, true, true, true, false, true, false]);
+  // the names, from Dreamcatcher's saved record (7E 05 reads of the settings store)
+  assert.ok(await r.readOwnNames());
+  assert.deepEqual(r.presets.names, ["SHIMMER", "TAPE ROOM", "GLITCH SWIM", "DRONE", "SLOW BLOOM", "", "OCTAVE DUST", ""]);
   assert.equal(r.presets.current, 0);
   fake.saved[2][1] = 77;
   assert.ok(await r.loadPreset(2));

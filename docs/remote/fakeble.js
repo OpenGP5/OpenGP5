@@ -3,6 +3,7 @@
 // for a firmware described like Dreamcatcher (its params.h), or one with platform presets.
 import { buildSysex, parseSysex, CLASS_CMD } from "./lib/gp5flash.js";
 import { encodeSysex, Decoder, MIDI_SERVICE, MIDI_IO } from "./blemidi.js";
+import { DC, STORE, STORE_SIZE, IDS, planSave, applyPlan, encodeDreamcatcher } from "./lib/gp5store.js";
 
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 const crc32 = (b) => { let c = 0xFFFFFFFF; for (const v of b) c = CRC[(c ^ v) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
@@ -19,7 +20,7 @@ export function metaBlock(meta) {
 const C = (name, group, choices, def, flags = 0) => ({ name, group, min: 0, max: choices.split("|").length - 1, def, unit: 0, flags: flags | 0x80, choices });
 const P = (name, group, min, max, def, flags = 0, unit = 0) => ({ name, group, min, max, def, unit, flags, choices: "" });
 export const DREAMCATCHER = {
-  meta: { id: "dreamcatcher", name: "Dreamcatcher", version: "1.4.0", author: "OpenGP5" },
+  meta: { id: "dreamcatcher", name: "Dreamcatcher", version: "1.5.0", author: "OpenGP5" },
   params: [
     C("Effect", "Main", "Off|On", 1, 1), P("Mix", "Main", 0, 255, 128, 1), P("Clock", "Main", 0, 10, 10),
     C("Catch", "Loop", "Listening|Looping|Caught", 0, 8), C("Mode", "Loop", "Tape|Stretch", 0), P("Length", "Loop", 0, 255, 255),
@@ -37,7 +38,7 @@ export const DREAMCATCHER = {
   presets: "firmware",                         // its own (DC_P_PRESET 0x101 .. DC_P_SAVE 0x104), none through 7E 17
 };
 export const TREMOLO = {
-  meta: { id: "tremolo", name: "Tremolo", version: "1.0.0", author: "OpenGP5" },
+  meta: { id: "tremolo", name: "Tremolo", version: "1.2.0", author: "OpenGP5" },
   params: [P("Rate", "Tremolo", 50, 1500, 500, 3, 7), P("Depth", "Tremolo", 0, 100, 50, 3, 1), C("Shape", "Tremolo", "Sine|Triangle|Square", 0, 3),
            P("Level", "Output", -120, 60, 0, 3, 2)],
   presets: "platform", slots: 4,
@@ -56,6 +57,14 @@ export class FakeBlePedal {
     this.slots = fw.presets === "firmware" ? 8 : fw.slots || 0;
     this.used = 0b101; this.current = 0; this.dirty = 0;
     this.names = Array.from({ length: this.slots }, (_, i) => (i === 0 ? "Clouds" : i === 2 ? "Shimmer" : ""));
+    // Dreamcatcher keeps its presets (and their names) in its own store record, read with 7E 05 like the pedal's
+    this.store = new Uint8Array(STORE_SIZE).fill(0xFF);
+    if (fw.presets === "firmware") {
+      this.names = ["SHIMMER", "TAPE ROOM", "GLITCH SWIM", "DRONE", "SLOW BLOOM", "", "OCTAVE DUST", ""];
+      this.used = 0b01011111;
+      const slots = this.names.map((_, i) => ((this.used >> i) & 1 ? DC.DEFAULTS.slice() : null));
+      this.store = applyPlan(this.store, planSave(this.store, IDS.dreamcatcher, encodeDreamcatcher({ last: 0, slots, names: this.names }, 5)));
+    }
     this.saved = Array.from({ length: this.slots }, () => this.vals.slice());
     this.dec = new Decoder(); this.listeners = new Set(); this.notifying = false; this.connected = true;
     this.writes = []; this.cmds = []; this.saves = [];
@@ -150,6 +159,11 @@ export class FakeBlePedal {
         return reply(0);
       }
       case 0x15: return reply(0);
+      case 0x05: {                                   // read flash: [addr u32][count]; here only the settings store
+        const a = (pl[2] | (pl[3] << 8) | (pl[4] << 16) | (pl[5] << 24)) >>> 0, n = pl[6], o = a - STORE;
+        if (o < 0 || o + n > STORE_SIZE) return reply(0);
+        return reply(1, ...this.store.subarray(o, o + n));
+      }
       case 0x17: {
         const op = pl[2], n = pl[3];
         if (this.fw.presets !== "platform") return op === 0 ? reply(1, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0) : reply(0);

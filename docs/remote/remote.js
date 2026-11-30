@@ -4,7 +4,8 @@
 import { identify } from "./lib/device.js";
 import { paramSet, paramsRead } from "./lib/device.js";
 import { FLAG, UNIT, readDescriptions, readValues, setValue, valueText, formatValue, readPresets, loadPreset, savePreset, renamePreset } from "./lib/params.js";
-import { DC } from "./lib/gp5store.js";
+import { DC, STORE, STORE_SIZE, IDS, latest, decodeDreamcatcher } from "./lib/gp5store.js";
+import { flashRead } from "./lib/gp5nam.js";
 import { valueText as dcText } from "./lib/dcformat.js";
 
 export { FLAG, UNIT };
@@ -178,4 +179,16 @@ export class Remote {
   }
 
   ownPresets() { return this.presetKind === "firmware" ? OWN_PRESETS[this.fw?.name] || OWN_PRESETS[this.fw?.kind] : null; }
+
+  /** Dreamcatcher's preset names, from its saved record (it keeps them since 1.3). Read after the page is up, 1 KB at a
+   * time, so changes made meanwhile aren't held up (the whole store is 8 KB: seconds over Bluetooth). true when read. */
+  async readOwnNames() {
+    if (this.presetKind !== "firmware" || !this.dreamcatcher || !this.presets) return false;
+    const img = new Uint8Array(STORE_SIZE);
+    for (let o = 0; o < STORE_SIZE; o += 1024) img.set(await this.use((l) => flashRead(l, STORE + o, 1024)), o);
+    const rec = latest(img).get(IDS.dreamcatcher), d = rec && decodeDreamcatcher(rec.data);
+    if (!d?.names || !this.presets) return false;
+    this.presets.names = Array.from({ length: this.presets.count }, (_, i) => d.names[i] || "");
+    return true;
+  }
 }
