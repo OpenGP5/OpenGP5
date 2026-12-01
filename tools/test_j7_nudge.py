@@ -123,6 +123,15 @@ class Test(unittest.TestCase):
         self.assertEqual(j.ADAPTERS["esp-prog"], "0x0403 0x6010")
         self.assertIn("{vid_pid}", j.OPENOCD_CFG)
 
+    def test_st_link(self):                            # Gittalax, OpenGP5 #15
+        cfg = j.openocd_cfg("st-link", 6677)
+        self.assertIn("adapter driver hla", cfg); self.assertIn("transport select hla_swd", cfg)
+        self.assertIn("0x0483 0x3748", cfg); self.assertIn("tcl_port 6677", cfg)
+        self.assertIn("adapter driver ftdi", j.openocd_cfg("ft232h", 6666))
+        self.assertIn("0x0403 0x6010", j.openocd_cfg("esp-prog", 6666))
+        msg = j.explain_failure("Error: open failed", "st-link")
+        self.assertIn("SWCLK", msg); self.assertNotIn("AD0", msg)
+
     def test_no_valeton_bytes(self):
         src = open(j.__file__).read()
         self.assertNotIn("0xdb9", src.lower())         # the table is read from the pedal, never written here

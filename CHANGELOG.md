@@ -7,6 +7,11 @@ Each entry says what changed in that release. Use the current guides to set up t
 
 ## Unreleased
 
+### Added
+
+- **J7 recovery with an ST-Link V2.** `j7_nudge.py --adapter st-link` works with the common ST-Link V2 stick and its
+  clones: three wires, no resistor. The J7 guide has the wiring. Added and tried on a pedal by Gittalax.
+
 ### Fixed
 
 - **J7 recovery on pedals whose stall spoils the debugger's reads.** On some pedals, during the stall, the
