@@ -27,6 +27,10 @@ GEN=platform/nds32/out/gen; mkdir -p "$GEN"; rm -f "$GEN"/*  # firmware.json (1.
 python3 platform/manifest.py "$FWDIR" --check
 python3 platform/manifest.py "$FWDIR" --flags > "$GEN/manifest.flags"
 python3 platform/manifest.py "$FWDIR" --meta "$GEN/gp5_meta.c"
+# The stack check's per-function limit stops the build for firmwares written for 1.1 or later; for older ones it only
+# warns (1.x builds every 1.0 firmware unchanged). A worst case that doesn't fit the stack stops every build.
+GP5_STACK_STRICT=$(python3 -c 'import json,sys; v=str(json.load(open(sys.argv[1])).get("platform","0")).split(".")+["0"]; print(1 if [int(v[0]),int(v[1])]>=[1,1] else 0)' "$FWDIR/firmware.json")
+export GP5_STACK_STRICT
 mkdir -p "$(dirname "$OUT")"
 
 echo "== DSP firmware"

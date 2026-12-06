@@ -18,6 +18,7 @@ from pathlib import Path
 
 import os
 FUNC_MAX = int(os.environ.get("GP5_STACK_FUNC_MAX_TEST", 1024))   # (tests only)
+STRICT = os.environ.get("GP5_STACK_STRICT", "1") != "0"   # 0: a firmware written before 1.1, FUNC_MAX only warns
 STACK = 4096
 IRQ_ENTRY = 8 + 16 + 44 + 16 + 8 + 8 + 64     # vectors.S: r0-r1, r2-r5, r15..lp, loop regs, ipc/ipsw, align, fp regs
 # The interrupt handlers (start/irq.c's table) and the priorities they run at: one chain per level can nest.
@@ -36,8 +37,10 @@ def main():
             if size > largest[1]: largest = (fn, size)
             if size > FUNC_MAX or "dynamic" in kind: bad.append(f"{fn}: {size} bytes ({kind}) in {su.stem}.c")
     if bad:
-        sys.exit(f"control-processor stack: these functions need more than {FUNC_MAX} bytes of the 4 KB stack (move big "
-                 "arrays to static memory):\n  " + "\n  ".join(bad))
+        msg = (f"control-processor stack: these functions need more than {FUNC_MAX} bytes of the 4 KB stack (move big "
+               "arrays to static memory):\n  " + "\n  ".join(bad))
+        if STRICT: sys.exit(msg)
+        print("warning: " + msg + "\n  (an error for firmwares written for platform 1.1 or later)")
 
     calls, cur, called = {}, None, set()
     for line in (out / "app.dis").read_text().splitlines():

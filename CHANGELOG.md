@@ -5,6 +5,16 @@ From 1.0, no 1.x release breaks a firmware written for 1.0 (see Versions in the 
 
 Each entry says what changed in that release. Use the current guides to set up the tools or fix a failed flash.
 
+## Unreleased
+
+### Fixed
+
+- **1.1.0's stack check stopped some firmwares written for 1.0 from building** (NAM Loader 1.4.0: its cab IR kept
+  1.6 KB of scratch on the stack, though its worst case fits). For a firmware written for 1.0 a function over 1 KB is
+  now a warning; it stops the build from `"platform": "1.1"` on. A worst case that doesn't fit the 4 KB stack still
+  stops every build.
+- The tuner's pitch test didn't build on Linux (`M_PI`), so `tools/test_all.sh` failed there.
+
 ## 1.1.0: a tuner in every firmware, saves without dropouts
 
 Platform 1.1.0. Set `"platform": "1.1"` in `firmware.json` to use the tuner. Firmwares written for 1.0 build

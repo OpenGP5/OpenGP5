@@ -3,6 +3,9 @@
  * right note within 1.5 cents. Also: silence and a quiet note. */
 #include <stdio.h>
 #include <math.h>
+#ifndef M_PI                     /* glibc hides it under -std=c99 (Linux CI) */
+#define M_PI 3.14159265358979323846
+#endif
 #include <stdlib.h>
 #include "gp5_firmware.h"
 #include "gp5_font.h"

@@ -69,8 +69,10 @@ def stack_check(d):
             if size > worst[1]: worst = (fn, size)
             if size > STACK_MAX or "dynamic" in kind: bad.append(f"{fn} {size} bytes ({kind})")
     if bad:
-        sys.exit("DSP stack: these functions need more than %d bytes of the 4 KB stack (move big arrays to static "
-                 "or GP5_LARGE memory):\n  " % STACK_MAX + "\n  ".join(bad))
+        msg = ("DSP stack: these functions need more than %d bytes of the 4 KB stack (move big arrays to static "
+               "or GP5_LARGE memory):\n  " % STACK_MAX + "\n  ".join(bad))
+        if os.environ.get("GP5_STACK_STRICT", "1") != "0": sys.exit(msg)   # 0: written before 1.1, only a warning
+        print("warning: " + msg + "\n  (an error for firmwares written for platform 1.1 or later)")
     depth, chain = chain_depth(d)
     name = lambda f: f.rsplit(":", 1)[-1]
     if depth > STACK_SIZE - STACK_SPARE:
