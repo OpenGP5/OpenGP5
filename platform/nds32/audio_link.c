@@ -11,6 +11,7 @@
 #include "gp5_firmware.h"
 #include "hal/spis.h"
 #include "start/irq.h"
+#include "gp5_tuner.h"
 
 /* Framing (the DSP side, platform/dsp/audio.h, has the same): each side sends [sync word][GP5_LINK_WORDS words]
  * [PAD zero bytes]. This side's SPI slave keeps a few bytes queued from one exchange to the next, so the DSP finds
@@ -66,9 +67,26 @@ static void wait_gap(void)
     while (!gp5_spis_cs_idle() && --n) { }
 }
 
+/* Diagnostics (1.1), to find why heavy on_block work can leave the link at half rate (a test reverb's convolver, 2026-12-03:
+ * the receive here completes only every other exchange until the work pauses). Each handler run records what the
+ * hardware says: the slave's flags (receive overrun?), both DMA channels' status (error?), chip select at entry and when
+ * re-armed (high = between exchanges, as it should be), the cycles since the last run. The last LK_N runs are kept in a
+ * ring; at the second frame in a row without the DSP's sync word the ring is frozen after LK_N / 2 more runs, and the
+ * main loop logs it (gp5_link_check). A few register reads a block. */
+#define LK_N 12u
+typedef struct { uint32_t dt, spis, rxs, txs; uint8_t cs_in, cs_arm, sync, early; } lk_ev_t;
+static lk_ev_t lk_ring[LK_N];
+static unsigned lk_pos, lk_after, lk_bad;
+static volatile int lk_state;                       /* 0 recording, 1 counting down, 2 frozen (to be logged) */
+volatile uint32_t gp5_link_mid, gp5_link_ovr, gp5_link_err, gp5_link_slow;   /* re-armed mid-exchange, overruns, DMA
+                                                     * errors, runs more than 1.5 blocks after the one before */
+static uint32_t lk_prev, lk_early_seen;
+#define LK_BLOCK (GP5_CTL_MHZ * 1000000u / GP5_SAMPLE_RATE * 64u)
+
 void gp5_link_irq(void)
 {
     unsigned k = cur;
+    lk_ev_t ev;
     gp5_link_t_in = __nds32__mfsr(NDS32_SR_PFMC0);
 #ifdef GP5_USB_AUDIO
     uint32_t t0 = __nds32__mfsr(NDS32_SR_PFMC0);             /* a fixed time after the DSP's block: USB audio's clock */
@@ -81,6 +99,13 @@ void gp5_link_irq(void)
     }
     waiting = 0;
     cur ^= 1u;
+    ev.dt = gp5_link_t_in - lk_prev; lk_prev = gp5_link_t_in;
+    ev.spis = gp5_spis_flags(); ev.rxs = gp5_spis_ch_status(0); ev.txs = gp5_spis_ch_status(1);
+    ev.cs_in = (uint8_t)gp5_spis_cs_idle();
+    ev.early = (uint8_t)(gp5_link_early - lk_early_seen); lk_early_seen = gp5_link_early;
+    if (ev.spis & 8u) gp5_link_ovr++;
+    if ((ev.rxs | ev.txs) & 0x400u) gp5_link_err++;
+    if (gp5_link_blocks > 10u && ev.dt > LK_BLOCK + LK_BLOCK / 2u) gp5_link_slow++;
     /* After a hiccup (interrupts off longer than a block, e.g. a flash write on a preset switch) this handler can run in
      * the middle of one of the DSP's exchanges: arming then starts our transfers part-way into its frames, and they
      * stay cut in two (2026-11-17: ~30 s without sync per switch at 320 MHz). So after a frame without the sync word
@@ -88,6 +113,8 @@ void gp5_link_irq(void)
      * once. Otherwise at once, as always (a few bytes late is fine: the sync word is looked for in the first PAD
      * bytes; waiting for the gap every time skipped whole exchanges now and then: clicks). */
     if (resync) wait_gap();
+    ev.cs_arm = (uint8_t)gp5_spis_cs_idle();
+    if (!ev.cs_arm) gp5_link_mid++;
     gp5_spis_rearm(tx[cur], rx[cur], BYTES);
     LINES(rx[k], NDS32_CCTL_L1D_VA_INVAL);
 #ifdef GP5_USB_AUDIO
@@ -99,7 +126,17 @@ void gp5_link_irq(void)
         unsigned i;
         resync = !in;
         if (!in) { for (i = 0; i < LINK_T; i++) in_copy[i] = 0; in = in_copy; gp5_link_lost++; }
-        if (on_block) {
+        ev.sync = (uint8_t)!resync;
+        if (lk_state < 2) {
+            lk_ring[lk_pos] = ev; lk_pos = (lk_pos + 1u) % LK_N;
+            lk_bad = resync ? lk_bad + 1u : 0u;
+            if (lk_state == 0 && lk_bad >= 2u && gp5_link_blocks > 2000u) { lk_state = 1; lk_after = LK_N / 2u; }
+            else if (lk_state == 1 && !--lk_after) lk_state = 2;
+        }
+        if (gp5_tuner_link(in, tx[k] + 1, LINK_T)) {           /* the tuner has the link (1.1): no on_block, and */
+            for (i = 0; i < LINK_T; i++) in_copy[i] = 0;          /* nothing recorded from the guitar it was sent */
+            in = in_copy;
+        } else if (on_block) {
             uint32_t c0 = __nds32__mfsr(NDS32_SR_PFMC0);          /* its cycles, for the load report (7E 14) */
             on_block(in, tx[k] + 1);
             gp5_link_cycles = __nds32__mfsr(NDS32_SR_PFMC0) - c0;
@@ -145,8 +182,8 @@ void gp5_link_start(void (*fn)(const int32_t *in, int32_t *out))
  * started again and the log says so. On the pedal (2026-11-19) some builds of Dreamcatcher 1.4.0 never got a single
  * exchange after start-up, every time, while the same code with two more log lines ran every time: the cause
  * depends on where the code lands and was not found. Whatever stops the link, it must not stay stopped: a firmware
- * whose sound runs here would play dry with no sign of why. (A flash write holds interrupts and this loop alike, so
- * it is not mistaken for a stall.) */
+ * whose sound runs here would play dry with no sign of why. (Since 1.1 a flash write no longer holds the link's
+ * interrupt for long: hal/flash.c suspends it whenever an interrupt waits.) */
 #define LINK_STALL_MS 50u                           /* ~34 blocks */
 uint32_t gp5_link_restarts;
 void gp5_link_check(void)
@@ -154,6 +191,21 @@ void gp5_link_check(void)
     static uint32_t seen, since;
     uint32_t now = gp5_ms(), b = gp5_link_blocks;
     if (!started) return;
+    if (lk_state == 2) {                            /* the diagnostics' ring, frozen around a run of lost frames */
+        static unsigned dumps;
+        unsigned i;
+        if (dumps++ < 4u) {
+            gp5_log("audio link: frames lost (mid-exchange re-arms %u, overruns %u, DMA errors %u, slow runs %u, lost %u, early %u); last %u runs:",
+                    (unsigned)gp5_link_mid, (unsigned)gp5_link_ovr, (unsigned)gp5_link_err, (unsigned)gp5_link_slow,
+                    (unsigned)gp5_link_lost, (unsigned)gp5_link_early, LK_N);
+            for (i = 0; i < LK_N; i++) {
+                const lk_ev_t *e = &lk_ring[(lk_pos + i) % LK_N];
+                gp5_log(" dt %u%% spis %x rx %x tx %x cs %u/%u sync %u early %u", (unsigned)(e->dt * 100u / LK_BLOCK),
+                        (unsigned)e->spis, (unsigned)e->rxs, (unsigned)e->txs, e->cs_in, e->cs_arm, e->sync, e->early);
+            }
+        }
+        lk_bad = 0; lk_state = 0;                   /* record again (logged at most 4 times) */
+    }
     if (b != seen || !since) { seen = b; since = now ? now : 1u; return; }
     if (now - since < LINK_STALL_MS) return;
     gp5_link_restarts++;

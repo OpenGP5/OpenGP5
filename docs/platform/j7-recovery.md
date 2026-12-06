@@ -180,6 +180,9 @@ Run `gp5tool.py tickfix` to check the fix's state. Other flash faults still need
 - **`save` says the vector table isn't the one this was made for**: make sure the pedal started normally (not in
   update mode) and run it again. If it still says so, your pedal's updater is a different version: report it.
 - **`tickfix --apply` says the updater "isn't the known one"**: the same: report it, nothing was written.
+- **`nudge` says OpenOCD stopped answering** (it printed OpenOCD's last lines): unplug the pedal (that undoes
+  everything nudge changed) and start again at step 1. Use a current OpenOCD (xPack 0.12 or later; 0.11 builds are
+  old) and keep the wires short. If it happens again, report it with those lines.
 - **The flash in step 4 still stops**: unplug the pedal, start again at step 1, and report it with the output.
 
 ## Reporting results

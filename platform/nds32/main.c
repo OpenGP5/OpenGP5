@@ -24,6 +24,8 @@
 #include "hal/backlight.h"
 #include "hal/clock.h"
 #include "hal/flash.h"
+#define FLASH_SLICE_US 500u                          /* a background erase: at most this much of each main-loop pass */
+void gp5_store_tidy(void);
 #include "start/irq.h"
 #include "usb_midi.h"
 #include "proto.h"
@@ -37,6 +39,7 @@ int gp5_link_running(void);
 #include "usb_audio.h"
 #include "gp5_firmware.h"
 #include "gp5_params.h"
+#include "gp5_tuner.h"
 #ifdef GP5_HAS_PARAMS                                         /* gp5_params.c: the firmware's parameters (1.0) */
 void gp5_params_init(void); void gp5_params_poll(void); int gp5_params_take(uint32_t *id, uint32_t *value);
 void gp5_params_dsp_restart(void); uint32_t gp5_params_dsp_mask(void); int gp5_params_set_outside(unsigned id, int32_t value);
@@ -620,16 +623,17 @@ __attribute__((weak)) unsigned fw_setting_count(void) { return 0; }
 static uint32_t para_t0; static int para_held;
 static void api_tick(unsigned knob) { api_knob = knob; fw_tick(); }
 static unsigned api_level_now(void) { return api_level_owned ? api_level : api_knob; }
-static void api_foot(int down) { if (down) fw_foot_down(); else fw_foot_up(); }
+static void api_foot(int down) { if (gp5_tuner_input(0, down)) return; if (down) fw_foot_down(); else fw_foot_up(); }
 static void api_para(int down)
 {
+    if (gp5_tuner_input(1, down)) { para_held = 1; return; }   /* the tuner's press (1.1): no hold, no click */
     if (down) { para_t0 = gp5_ms(); para_held = 0; fw_para_down(); return; }
     if (!para_held) fw_para_click();
     para_held = 1;                                  /* (no hold after the release) */
     fw_para_up();
 }
 static void api_para_poll(int down) { if (down && !para_held && gp5_ms() - para_t0 >= PARA_HOLD_MS) { para_held = 1; fw_para_hold(); } }
-static uint32_t api_led_now(void) { return api_led; }
+static uint32_t api_led_now(void) { return gp5_tuner_shown() ? gp5_tuner_led() : api_led; }
 static int api_draw(unsigned knob, int force) { (void)knob; return fw_draw(force); }
 static int api_store_changed(uint32_t id) { (void)id; fw_storage_changed(); return 1; }
 
@@ -788,7 +792,8 @@ static void monitor(void)
         proto_port = 0;
 
         dsp_link_poll();
-        gp5_link_check();                            /* the audio link restarts itself if it stalls */
+        gp5_link_check();
+        gp5_tuner_poll();                            /* the audio link restarts itself if it stalls */
 
         /* DSP link: ask for the DSP's version once a second until it answers, and whenever the host asks.
          * Each query holds the loop for at most 30 ms. */
@@ -860,6 +865,12 @@ static void monitor(void)
 #ifdef GP5_HAS_PARAMS
         gp5_params_poll();                               /* saves the sound 2 s after the last change */
 #endif
+        gp5_store_tidy();                                /* 1.1: the store's spare sector erased ahead of time, */
+        gp5_flash_service(FLASH_SLICE_US);               /* in the background: a slice a pass */
+        {   static uint32_t wait_logged;                 /* the longest an interrupt waited for the flash: logged when it grows */
+            uint32_t w = gp5_flash_wait_worst / GP5_CTL_MHZ;
+            if (w > wait_logged + 20u) { wait_logged = w; gp5_log("flash: an interrupt waited at most %u us (%u windows)", (unsigned)w, (unsigned)gp5_flash_windows); }
+        }
         if (!gfx && !status && (int32_t)(gp5_ms() - t_start) >= STATUS_AFTER_MS) {
             clear_screen();
             put_line(0, "OPENGP5 " GP5_VERSION_TEXT, yellow, black);
@@ -898,7 +909,7 @@ static void monitor(void)
         det = enc >> 1;                              /* a detent every 2 quadrature steps: at 11 and at 00 */
         if ((ab == 3 || ab == 0) && det != ldet) {
             midi_send(0xB0, 16, (uint8_t)(det & 0x7F));
-            fw_para_turn(det - ldet);
+            if (!gp5_tuner_shown()) fw_para_turn(det - ldet);
             ldet = det;
         }
 
@@ -908,7 +919,11 @@ static void monitor(void)
          * and for good if the sync fails, the text lines above and the USB line below stay. */
         if (!gfx && dsp_ctl_step == DSP_CTL_DONE) { gfx = 1; gforce = 1; clear_screen(); }
         if (gfx) {
-            if (!api_draw(knob, gforce) && (fx_startup_acked & fx_all) == fx_all) led_start();
+            static uint8_t tuner_was;                    /* the tuner (1.1) has the screen while it is shown */
+            uint8_t t = (uint8_t)gp5_tuner_shown();
+            if (t != tuner_was) { tuner_was = t; gforce = 1; }
+            if (t) gp5_tuner_draw(gforce);
+            else if (!api_draw(knob, gforce) && (fx_startup_acked & fx_all) == fx_all) led_start();
             gforce = 0;
         } else if (status) {
             usb = ((uint32_t)usb_midi_configured() << 31) ^ (usb_setups << 24) ^ rx;

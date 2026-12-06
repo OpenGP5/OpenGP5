@@ -127,12 +127,14 @@ class OpenOCD:
         self.cfg = tempfile.NamedTemporaryFile("w", suffix=".cfg", delete=False)
         self.adapter = adapter
         self.cfg.write(openocd_cfg(adapter, port)); self.cfg.close()
-        self.proc = subprocess.Popen([exe, "-f", self.cfg.name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     text=True)
+        # OpenOCD's own output goes to a file, so it can be shown if OpenOCD stops answering later (OpenGP5 #17)
+        self.log = tempfile.NamedTemporaryFile("w+", suffix=".log", delete=False)
+        self.proc = subprocess.Popen([exe, "-f", self.cfg.name], stdout=self.log, stderr=subprocess.STDOUT, text=True)
         self.sock = None
+        self.hung = False
         for _ in range(50):
             if self.proc.poll() is not None:
-                out = self.proc.stdout.read()
+                out = self.output()
                 raise Problem("OpenOCD stopped:\n" + out.strip() + "\n\n" + explain_failure(out, self.adapter))
             try:
                 self.sock = socket.create_connection(("127.0.0.1", port), timeout=1); break
@@ -142,13 +144,28 @@ class OpenOCD:
             self.close(); raise Problem("OpenOCD didn't open its port")
         self.sock.settimeout(10)
 
+    def output(self, last=40):
+        """the last lines OpenOCD printed"""
+        try:
+            with open(self.log.name, errors="replace") as f: lines = f.read().splitlines()
+        except OSError:
+            return ""
+        return "\n".join(lines[-last:])
+
     def cmd(self, text):
-        self.sock.sendall(text.encode() + b"\x1a")
-        buf = b""
-        while not buf.endswith(b"\x1a"):
-            part = self.sock.recv(4096)
-            if not part: raise Problem("OpenOCD closed the connection")
-            buf += part
+        if self.hung: raise Problem("OpenOCD isn't answering")
+        try:
+            self.sock.sendall(text.encode() + b"\x1a")
+            buf = b""
+            while not buf.endswith(b"\x1a"):
+                part = self.sock.recv(4096)
+                if not part: raise Problem("OpenOCD closed the connection:\n" + self.output())
+                buf += part
+        except (socket.timeout, TimeoutError, ConnectionError) as e:
+            self.hung = True
+            raise Problem(f"OpenOCD stopped answering (`{text.split()[0]}`: {e or 'timed out'}). Its last lines, "
+                          "please include them in a report:\n" + (self.output() or "(it printed nothing)") +
+                          "\n\nUnplug the pedal to start again: everything nudge changes is in its RAM, so that undoes it.") from None
         return buf[:-1].decode(errors="replace")
 
     def read32(self, addr, n=1):
@@ -179,8 +196,9 @@ class OpenOCD:
             self.proc.wait(timeout=5)
         except Exception:
             self.proc.kill()
-        try: os.unlink(self.cfg.name)
-        except OSError: pass
+        for f in (self.cfg, self.log):
+            try: f.close(); os.unlink(f.name)
+            except OSError: pass
 
 
 def table_ok(words): return hashlib.sha256(struct.pack("<64I", *words[:64])).hexdigest() == TABLE_SHA
@@ -285,8 +303,11 @@ def cmd_nudge(ocd, saved=None):
         if ocd.read32(VTOR)[0] != TABLE_COPY: raise Problem("the DSP didn't take the new table")
         ocd.write32(WRONG, [2])
     except Exception:
-        ocd.write32(VTOR, [0]); ocd.write32(WRONG, [saved_wrong]); ocd.write32(TABLE_COPY, saved_copy)
-        ocd.cmd("resume")
+        try:                                                    # put everything back (not if OpenOCD hung)
+            ocd.write32(VTOR, [0]); ocd.write32(WRONG, [saved_wrong]); ocd.write32(TABLE_COPY, saved_copy)
+            ocd.cmd("resume")
+        except Problem:
+            pass
         raise
     ocd.cmd("resume")
     time.sleep(0.3)

@@ -118,6 +118,7 @@ A blocked loop turns the LEDs full red after two seconds. See [Performance](perf
 | `gp5_file`, `gp5_file_check`, `gp5_file_each` | files the computer wrote (captures, IRs): read straight from flash |
 | `gp5_log(fmt, ...)` | a line for the log (below) |
 | `gp5_link_start(on_block)` | start the audio link (below) |
+| `gp5_tuner_show()`, `gp5_tuner_hide()`, `gp5_tuner_shown()`, `gp5_tuner_sound()` | the platform's tuner, from 1.1 (below) |
 
 ## Bluetooth
 
@@ -156,11 +157,16 @@ Use these tools in DSP code:
 | `gp5_link_in()`, `gp5_link_out()` | Read or write audio-link words |
 | `GP5_LARGE` | Put a buffer in the 122,880-byte area |
 | `GP5_FAST` | Put time-critical code in the 19,712-byte area shared with variables |
+| `GP5_CODE_RAM` | (1.1) Put time-critical code in the 122,880-byte area, shared with `GP5_LARGE` buffers |
+| `GP5_COLD` | (1.1) Place code that doesn't run every sample after everything else in flash |
+| `GP5_LARGE_LAST` | (1.1) Like `GP5_LARGE`, placed after the platform's own buffers |
 | `GP5_CYCLES_LAST`, `GP5_CYCLES_WORST`, `GP5_LATE_BLOCKS` | Read audio timing counters |
 | `GP5_CYCLE_COUNT()` | Time a piece of code in cycles |
 
 The DSP budget is about 278,000 cycles per block at 44.1 kHz or 255,900 at 48 kHz.
-Code runs from flash unless you mark it for RAM. See [Performance](performance.md).
+Code runs from flash unless you mark it for RAM. For a small per-sample loop, try `GP5_CODE_RAM` first: a test
+reverb took 7,100 cycles a block there, 12,900 with `GP5_FAST` and up to 54,500 from flash. Measure each
+place on the pedal. See [Performance](performance.md).
 
 ## The audio link
 
@@ -200,6 +206,27 @@ port (no driver on macOS, Windows or Linux): 2 channels each way, 16-bit, at the
   stay below 200 (the platform's playback words are 200..263).
 - Cost: on the control processor the USB interrupt (0.9 %) and the resampler in the link's interrupt (about 3 % of a
   block, 6 % at worst); on the DSP a copy and a mix of 64 frames. `"usb_audio": false` gives all of it back.
+
+## Tuner
+
+From platform 1.1 every firmware can show a tuner: `gp5_tuner_show()`, from any control it likes. The tremolo opens
+it when the foot switch is held for 0.8 s and acts on a tap only when the switch is let go, so the hold doesn't also
+switch the effect.
+
+- While it is shown, the sound is muted, or the dry guitar plays after `gp5_tuner_sound(1)` (a bypass with a tuner,
+  as NAM Loader's). The screen, the LEDs and the controls are the tuner's. `fw_draw` isn't
+  called. A press of the foot switch or PARA closes it, and the firmware isn't told of that press. The release of
+  the press that opened it still comes to the firmware.
+- The tuner shows the nearest note, how far off it is in cents and a meter (A = 440 Hz). The LEDs are green within
+  3 cents and amber otherwise. It finds 52 Hz to about 1,400 Hz, within a cent.
+- When it closes, the firmware's screen is drawn afresh (`fw_draw(1)`) and its sound fades back in.
+- Meanwhile `fw_tick` and `fw_midi` go on. The firmware's `fw_process` on the DSP and `on_block` on the control
+  processor pause: the guitar travels in the audio link's first 32 words instead. `gp5_tuner_hide()` closes it from
+  the firmware's side, and `gp5_tuner_shown()` says whether it is open.
+- It needs an audio link of at least 32 words. Every firmware with USB audio has one, because USB audio is on by
+  default. Without one, `gp5_tuner_show()` returns 0 and nothing happens.
+- Cost: none while it's closed, except memory. The platform's share grew by about 300 bytes of DSP code, 9.6 KB of
+  control code (mostly its two small fonts) and 1.1 KB of control RAM, all within the 1.x promise.
 
 ## Log
 

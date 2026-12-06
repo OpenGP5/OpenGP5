@@ -5,14 +5,48 @@ From 1.0, no 1.x release breaks a firmware written for 1.0 (see Versions in the 
 
 Each entry says what changed in that release. Use the current guides to set up the tools or fix a failed flash.
 
-## Unreleased
+## 1.1.0: a tuner in every firmware, saves without dropouts
+
+Platform 1.1.0. Set `"platform": "1.1"` in `firmware.json` to use the tuner. Firmwares written for 1.0 build
+unchanged.
 
 ### Added
+
+- **A tuner in every firmware.** A firmware opens the platform's tuner from a control of its choosing
+  (`gp5_tuner_show()`; the tremolo uses a 0.8 s foot switch hold). It mutes the sound and shows the note, the cents
+  and a meter, and the LEDs turn green when the string is in tune. A press of the foot switch or PARA closes it.
+  `gp5_tuner_sound(1)` keeps the dry guitar playing while it's shown, for a bypass with a tuner.
+
+- **More places for DSP code.** `GP5_CODE_RAM` runs a function from the 122 KB block at 0x10000000 (copied there
+  at start-up): a test reverb and chorus ran about twice as fast there as from RAM, with no slow spikes.
+  `GP5_COLD` and `GP5_LARGE_LAST` put code and buffers that don't run every sample after everything else, so
+  adding them doesn't move the hot code (NAM Loader's model ran 17 % slower with a test effect placed ahead of it).
+  The start-up code is a few bytes longer, so every firmware's DSP code shifts slightly.
+
+- **A stack check in every build.** Each processor has a 4 KB stack, and overflowing it stops the pedal (the control
+  processor) or silently changes variables (the DSP). `build_firmware.sh` now stops when a function needs more than
+  1 KB of either stack, when a frame's size is unknown (alloca, variable-length arrays), or when the worst case
+  doesn't fit: on the control processor the deepest chain from `main()` plus each interrupt's on top (the firmware's
+  `on_block` inside the audio link's), on the DSP the deepest chain of calls. It names the function. Calls through
+  pointers other than `on_block` aren't followed. NAM Loader's cab IR needed a change to pass.
 
 - **J7 recovery with an ST-Link V2.** `j7_nudge.py --adapter st-link` works with the common ST-Link V2 stick and its
   clones: three wires, no resistor. The J7 guide has the wiring. Added and tried on a pedal by Gittalax.
 
 ### Fixed
+
+- **j7_nudge no longer hangs when OpenOCD stops answering.** It shows OpenOCD's last lines (for a report) and stops
+  at once instead of waiting on each clean-up step; the clean-up after a failure no longer hides the original error.
+  Reported by Guibbson (#17).
+
+- **Saving settings no longer stops the sound for a moment** (measured on a pedal: 70 saves, no gap). Writing the
+  flash held the control processor's interrupts for the whole write, so the audio link between the chips lost its step: a firmware
+  whose sound runs partly on the control processor dropped out for about 30 ms at every save. The platform
+  now pauses the flash's erase or write whenever an interrupt waits, lets it run, and resumes; an interrupt waits at
+  most about 140 us.
+- **Flash erases no longer stop the main loop**: the settings store's spare sector is erased ahead of time, half a
+  millisecond per main-loop pass, so a save never waits for an erase (measured on a pedal). Erases Launchpad asks for
+  still finish before the reply, with the audio running.
 
 - **J7 recovery on pedals whose stall spoils the debugger's reads.** On some pedals, during the stall, the
   debugger's reads of the DSP's vector table come back with one bit cleared, so `j7_nudge.py check` refused and

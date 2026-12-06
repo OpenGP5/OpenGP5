@@ -132,6 +132,20 @@ class Test(unittest.TestCase):
         msg = j.explain_failure("Error: open failed", "st-link")
         self.assertIn("SWCLK", msg); self.assertNotIn("AD0", msg)
 
+    def test_openocd_stops_answering(self):            # Guibbson, OpenGP5 #17: its own output is shown
+        import socket, tempfile
+        class Sock:
+            def sendall(self, b): pass
+            def recv(self, n): raise socket.timeout("timed out")
+        o = object.__new__(j.OpenOCD)
+        o.sock, o.hung = Sock(), False
+        o.log = tempfile.NamedTemporaryFile("w+", suffix=".log", delete=False)
+        o.log.write("Info : clock speed 100 kHz\nError: jtag status contains invalid mode value - communication failure\n"); o.log.flush()
+        with self.assertRaises(j.Problem) as e: o.read32(j.TABLE_COPY, j.TABLE_WORDS)
+        self.assertIn("stopped answering", str(e.exception)); self.assertIn("communication failure", str(e.exception))
+        with self.assertRaises(j.Problem): o.cmd("resume")         # (no more 10 s waits once it hung)
+        o.log.close(); os.unlink(o.log.name)
+
     def test_no_valeton_bytes(self):
         src = open(j.__file__).read()
         self.assertNotIn("0xdb9", src.lower())         # the table is read from the pedal, never written here

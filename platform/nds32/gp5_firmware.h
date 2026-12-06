@@ -12,9 +12,9 @@
 #include <stdint.h>
 
 #define GP5_VERSION_MAJOR 1           /* the platform's version (shown at start-up, told to the computer by 7E 0D) */
-#define GP5_VERSION_MINOR 0
+#define GP5_VERSION_MINOR 1
 #define GP5_VERSION_PATCH 0
-#define GP5_VERSION_TEXT "1.0.0"
+#define GP5_VERSION_TEXT "1.1.0"
 
 /* Something the platform will retire (in a later major version only): using it warns when you build, with what to use
  * instead. 1.x keeps it working; a deprecation warns for at least one whole minor release before 2.0 removes it. */
@@ -142,6 +142,19 @@ extern volatile uint32_t gp5_link_blocks;
 #ifdef GP5_USB_RECORD_CONTROL
 void gp5_usb_audio_record(const int32_t *left, const int32_t *right);
 #endif
+/* The tuner (OpenGP5 1.1): the platform's own, for every firmware to open from a control of its choosing (a foot switch
+ * hold, a menu item, a MIDI message...). While it is shown the sound is muted (or the dry guitar: gp5_tuner_sound), the screen and the LEDs are the tuner's
+ * (fw_draw is not called) and so are the controls: a press of the foot switch or PARA closes it (the firmware isn't told
+ * of that press; the release of the press that opened it still comes). Then the firmware's screen is drawn afresh
+ * (fw_draw(1)) and its sound fades back in. fw_tick, fw_midi and the audio link's timing go on; the firmware's
+ * on_block() and the DSP's fw_process() pause. Needs the audio link's 32 words or more, which every firmware with USB
+ * audio (the default) has: gp5_tuner_show() returns 0 without them. */
+int gp5_tuner_show(void);                 /* 1 = shown */
+void gp5_tuner_hide(void);
+int gp5_tuner_shown(void);
+/* What is heard while the tuner is shown: 0 nothing (the default), 1 the guitar, dry, as in a bypass (1.1). It may change
+ * while the tuner is shown; the sound crossfades between the firmware's and the dry guitar. */
+void gp5_tuner_sound(int dry);
 #ifdef GP5_USB_AUDIO
 /* The pedal's own sound at its outputs while the computer plays into the pedal: on (1, the default) or off (0), so a DAW
  * that monitors the pedal isn't heard twice. Recording is unchanged; with nothing playing, the pedal is always heard.

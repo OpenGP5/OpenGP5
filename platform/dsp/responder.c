@@ -69,14 +69,17 @@ void *memmove(void *d, const void *s, unsigned int n) {
 void default_handler(void) __attribute__((noreturn));
 
 /* Start-up: stack, floating-point unit on (full access for both privilege levels), then the C variables:
- * .data copied from flash, .bss and the GP5_LARGE buffers zeroed (link.ld). */
+ * .data copied from flash, .bss and the GP5_LARGE buffers zeroed, GP5_CODE_RAM code copied from flash (link.ld). */
 extern uint32_t __data_start[], __data_end[], __data_load[], __bss_start[], __bss_end[], __large_start[], __large_end[];
+extern uint32_t __code_ram_start[], __code_ram_end[], __code_ram_load[];
 static void __attribute__((noreturn, used)) c_start(void) {
     uint32_t *d = __data_start;
     const uint32_t *s = __data_load;
     while (d < __data_end) *d++ = *s++;
     for (d = __bss_start; d < __bss_end; ) *d++ = 0;
     for (d = __large_start; d < __large_end; ) *d++ = 0;
+    for (d = __code_ram_start, s = __code_ram_load; d < __code_ram_end; ) *d++ = *s++;
+    __asm volatile("dsb\n" "isb\n" ::: "memory");
     resp_main();
 }
 
@@ -260,6 +263,12 @@ static void handle(const uint8_t *p, uint32_t n) {
 #endif
 #ifdef GP5_FIRMWARE
 #ifdef AUDIO_PASSTHROUGH
+#ifdef TUNER_ON
+    case 0x7F07:                      /* the tuner (1.1): [cmd][12][0 off, 1 tuning, 2 tuning with the dry guitar] */
+        if (n >= 8) { uint32_t v = get32(p + 4); tuner_want = v != 0; if (v) tuner_dry = v == 2; }
+        send_ack();
+        return;
+#endif
     case 0x7F05:                      /* the control processor is about to hand over to its loader: go quiet */
         dsp_quiet = 1;
 #ifdef AUDIO_SPI1
