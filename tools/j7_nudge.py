@@ -127,12 +127,15 @@ class OpenOCD:
         self.cfg = tempfile.NamedTemporaryFile("w", suffix=".cfg", delete=False)
         self.adapter = adapter
         self.cfg.write(openocd_cfg(adapter, port)); self.cfg.close()
-        self.proc = subprocess.Popen([exe, "-f", self.cfg.name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        self.log = tempfile.NamedTemporaryFile("w+", suffix=".log", delete=False)
+        self.proc = subprocess.Popen([exe, "-f", self.cfg.name], stdout=self.log, stderr=subprocess.STDOUT,
                                      text=True)
         self.sock = None
         for _ in range(50):
             if self.proc.poll() is not None:
-                out = self.proc.stdout.read()
+                self.log.flush(); self.log.seek(0)
+                out = self.log.read()
+                self.close()
                 raise Problem("OpenOCD stopped:\n" + out.strip() + "\n\n" + explain_failure(out, self.adapter))
             try:
                 self.sock = socket.create_connection(("127.0.0.1", port), timeout=1); break
@@ -180,6 +183,8 @@ class OpenOCD:
         except Exception:
             self.proc.kill()
         try: os.unlink(self.cfg.name)
+        except OSError: pass
+        try: self.log.close(); os.unlink(self.log.name)
         except OSError: pass
 
 
