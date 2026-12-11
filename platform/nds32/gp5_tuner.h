@@ -20,7 +20,8 @@ int gp5_tuner_input(unsigned which, int down);
 /* dsp_ctl.c: what the DSP is told (1 = tuning, command 0x7F07) and what it has acknowledged */
 extern volatile uint8_t dsp_ctl_tuner, dsp_ctl_tuner_acked;
 
-/* The pitch finder alone (no hardware; the host test uses it): samples at fs, returns Hz or 0 for no clear pitch. */
+/* The pitch finder alone (no hardware; the host test uses it): SPAN samples at fs from x[from], returns Hz or 0 for
+ * no clear pitch. */
 float gp5_tuner_pitch(const int16_t *x, unsigned mask, uint32_t from, float fs);
 /* Hz to the nearest note (0 = C .. 11 = B) and how far off it is, in cents (-50 .. +50), with A = 440 Hz. */
 void gp5_tuner_note(float hz, int *note, float *cents);

@@ -12,9 +12,9 @@
 #include <stdint.h>
 
 #define GP5_VERSION_MAJOR 1           /* the platform's version (shown at start-up, told to the computer by 7E 0D) */
-#define GP5_VERSION_MINOR 1
+#define GP5_VERSION_MINOR 2
 #define GP5_VERSION_PATCH 0
-#define GP5_VERSION_TEXT "1.1.0"
+#define GP5_VERSION_TEXT "1.2.0"
 
 /* Something the platform will retire (in a later major version only): using it warns when you build, with what to use
  * instead. 1.x keeps it working; a deprecation warns for at least one whole minor release before 2.0 removes it. */
@@ -43,6 +43,8 @@ void fw_para_up(void);
 void fw_para_click(void);                 /* ... a push let go before 0.6 s (called just before fw_para_up) */
 void fw_para_hold(void);                  /* ... held for 0.6 s (called once while it is still held; no click follows) */
 void fw_para_turn(int detents);           /* PARA turned, +/- clicks */
+void fw_tuner_turn(int detents);          /* (1.2) PARA turned while the tuner is shown: free for the firmware, e.g.
+                                             the sound on or muted (gp5_tuner_sound); the tuner shows which. Optional */
 void fw_storage_changed(void);            /* the computer changed this firmware's files or store records: read them again */
 /* A firmware without params.h sends settings to the DSP through fw_take / fw_setting_count / fw_dsp_ready and gives
  * the computer live access through fw_param_get / fw_param_set (below; all optional). With params.h the platform does
@@ -152,9 +154,19 @@ void gp5_usb_audio_record(const int32_t *left, const int32_t *right);
 int gp5_tuner_show(void);                 /* 1 = shown */
 void gp5_tuner_hide(void);
 int gp5_tuner_shown(void);
-/* What is heard while the tuner is shown: 0 nothing (the default), 1 the guitar, dry, as in a bypass (1.1). It may change
- * while the tuner is shown; the sound crossfades between the firmware's and the dry guitar. */
-void gp5_tuner_sound(int dry);
+/* What is heard while the tuner is shown: 0 nothing (the default), 1 the guitar, dry, as in a bypass (1.1), or
+ * GP5_TUNER_FIRMWARE (1.2): the firmware's own sound. Then on_block() and fw_process() keep running, and on_block()
+ * hands the guitar to the tuner with gp5_tuner_listen() (e.g. a bypass with its own gate and EQ). Or
+ * GP5_TUNER_FIRMWARE_MUTED (1.2): the same, with the firmware's sound muted by the firmware itself; the tuner shows
+ * MUTE (it shows MUTE for 0 too, THRU otherwise). It may change while the tuner is shown. Between the firmware's two
+ * the firmware fades its own sound, so to mute and unmute in the tuner, stay with them: a change to or from 0 or 1
+ * while shown hands the sound over between the DSP and the firmware, which isn't smooth. */
+#define GP5_TUNER_FIRMWARE 2
+#define GP5_TUNER_FIRMWARE_MUTED 3
+void gp5_tuner_sound(int sound);
+/* (1.2) From on_block(), every block while the tuner is shown with GP5_TUNER_FIRMWARE: the guitar as it comes in, n
+ * samples (even) at the firmware's sample rate, full scale +-2^31. Does nothing otherwise, so it may be called always. */
+void gp5_tuner_listen(const int32_t *guitar, unsigned n);
 #ifdef GP5_USB_AUDIO
 /* The pedal's own sound at its outputs while the computer plays into the pedal: on (1, the default) or off (0), so a DAW
  * that monitors the pedal isn't heard twice. Recording is unchanged; with nothing playing, the pedal is always heard.

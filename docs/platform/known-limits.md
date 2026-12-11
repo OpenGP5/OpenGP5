@@ -26,7 +26,8 @@ A pedal that a stalled flash leaves starting in update mode can run again withou
 - **USB recovery has limits.** The factory loader survives a USB update, but the DSP fault above can still block a flash.
 - **Use the OpenGP5 tools to go back.** Valeton Suite can fail when returning from OpenGP5.
   Use Launchpad, the web flasher or `gp5tool.py`.
-- **Launchpad cannot back up Valeton SnapTones or user IRs.** Export them in Valeton Suite before switching.
+- **Valeton SnapTones and user IRs are backed up only from OpenGP5 1.2 or later.** Valeton's firmware can't send them
+  back, so Launchpad reads them while a firmware on OpenGP5 1.2 runs. Installing Valeton's firmware again clears them.
   Launchpad can save the 100 presets. Global settings stay on the pedal.
 - **The macOS MIDI service may not be ready.** For an `RtMidi -304` error before any data has been sent,
   the tools try up to three times. If a send has started, they stop and report the error instead of starting over.

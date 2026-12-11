@@ -301,7 +301,9 @@ static void tuner_fade(int32_t *bl, int32_t *br, const int32_t *dry) {
 /* Poll: when all 4 channels finished a block, arm the other half and pass the finished input
  * half straight to the finished output half (it plays one block later). Returns 1 per block. */
 #define LEVEL_GLIDE 4096                                       /* Q16 level per block */
-static int audio_poll(void) {
+/* At the start of a 32-byte cache line (1.2): its timing then doesn't depend on the code before it, which shifted it
+ * (and the firmware's fw_process inlined in it) by a firmware's unrelated changes */
+__attribute__((aligned(32))) static int audio_poll(void) {
     ST[18] = REG(ADMA + 0x1C);
     if (!REG(ADMA + 0x00)) return 0;
     uint32_t f = REG(ADMA + 0x04) & 0xFu;

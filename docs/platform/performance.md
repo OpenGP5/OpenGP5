@@ -1,4 +1,4 @@
-# Performance: making it fit
+# Performance
 
 The DSP must finish `fw_process()` within each 64-sample block. A block lasts 1.45 ms at 44.1 kHz or 1.33 ms at 48 kHz.
 If you use [the audio link](audio-link.md), the control chip must also finish `on_block()` within that time.

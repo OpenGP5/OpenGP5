@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """j7_nudge.py against a simulated stalled DSP (no OpenOCD, no pedal): it refuses anything but the known stall, and
 on the stall makes exactly the RAM changes it should. The vector table here is made up; its fingerprint is swapped in."""
-import hashlib, struct, sys, os, tempfile, unittest
+import contextlib, hashlib, io, struct, sys, os, tempfile, unittest
 sys.path.insert(0, os.path.dirname(__file__))
 import j7_nudge as j
 
@@ -85,6 +85,18 @@ class Test(unittest.TestCase):
 
     def test_damaged_read_without_a_saved_copy_is_refused(self):
         self.refused(lambda d: self.damage())
+
+    # vzhestkov (OpenGP5 #22): saved as one user, checked as root, whose home folder is another: check found no copy,
+    # said "Not the updater stall this fixes", and didn't say where it had looked
+    def test_damaged_read_without_a_copy_says_where_it_looked(self):
+        self.damage()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out): self.assertEqual(j.cmd_check(self.dsp, None, "/root/.opengp5/j7-vector-table.bin"), 1)
+        text = out.getvalue()
+        self.assertIn("looks like the known stall", text)
+        self.assertIn("/root/.opengp5/j7-vector-table.bin", text)
+        self.assertIn("--table", text)
+        self.assertNotIn("Not the updater stall", text)
 
     def test_damaged_read_with_the_saved_copy(self):
         self.damage()

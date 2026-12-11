@@ -14,7 +14,6 @@ int gp5_tuner_show(void) { return 1; }               /* (the tuner's own screen:
 static struct { uint32_t id; unsigned len; uint8_t d[1024]; } recs[32]; static unsigned nrec;
 unsigned gp5_store_load(uint32_t id, void *d, unsigned m) { for (unsigned i = 0; i < nrec; i++) if (recs[i].id == id) { memcpy(d, recs[i].d, recs[i].len < m ? recs[i].len : m); return recs[i].len; } return 0; }
 int gp5_store_save(uint32_t id, const void *s, unsigned l) { unsigned i; for (i = 0; i < nrec && recs[i].id != id; i++) {} if (i == nrec) nrec++; recs[i].id = id; recs[i].len = l; memcpy(recs[i].d, s, l); return 0; }
-int fw_save_ok(void) { return 1; }                  /* (1.1: the platform's weak default is left out here) */
 #include "../nds32/firmware.c"
 #include "gp5_params.c"
 #include "gp5_ui.c"

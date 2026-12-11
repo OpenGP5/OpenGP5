@@ -13,7 +13,8 @@ run() {   # name, command...
 CC="cc -std=c99 -Wall -Wno-unused-function"
 run "store (power cuts, two sectors)" sh -c "$CC -I platform/nds32 platform/nds32/test/store_test.c -o $T/store && $T/store"
 run "storage claim"                   sh -c "$CC -I platform/nds32 platform/nds32/test/claim_test.c -o $T/claim && $T/claim"
-run "tuner (pitch)"                  sh -c "$CC -I platform/nds32/test/include -I platform/nds32 -I platform/dsp -DGP5_TUNER platform/nds32/test/tuner_test.c -lm -o $T/tuner && $T/tuner"
+run "tuner (pitch, 44.1 kHz)"        sh -c "$CC -I platform/nds32/test/include -I platform/nds32 -I platform/dsp -DGP5_TUNER platform/nds32/test/tuner_test.c -lm -o $T/tuner && $T/tuner"
+run "tuner (pitch, 48 kHz)"          sh -c "$CC -DGP5_SAMPLE_RATE=48000u -I platform/nds32/test/include -I platform/nds32 -I platform/dsp -DGP5_TUNER platform/nds32/test/tuner_test.c -lm -o $T/tuner48 && $T/tuner48"
 run "log"                             sh -c "$CC -I platform/nds32/test/include -I platform/nds32 -I platform/dsp platform/nds32/test/log_test.c -o $T/log && $T/log"
 run "printf (gp5_fmt)"                sh -c "$CC -I platform/dsp platform/dsp/test/fmt_test.c -o $T/fmt && $T/fmt"
 run "parameters and presets"          platform/nds32/test/params_test.sh

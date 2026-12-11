@@ -66,6 +66,7 @@ You can also build in a browser with GitHub Codespaces. See `firmwares/tremolo` 
 | `audio.link` | optional | `true`: the audio link between the processors (below) |
 | `audio.link_words` | optional | 32-bit words each way per block: a multiple of 8 from 8 to **264** (200 while USB audio records from the DSP); default 128; enables `link` |
 | `audio.link_early` | optional | start the exchange at the beginning of each audio block; define DSP `fw_link_early` (see below) |
+| `audio.commands_in_ram` | optional | (1.2) `true`: the DSP handles commands from its code RAM, so they don't slow the next audio block; for a DSP firmware near its limit. Takes about 3.3 KB of `GP5_LARGE` ([Audio link](audio-link.md)) |
 | `control.mhz` | optional | 288 (default) or 320: the control chip's clock (11 % more cycles) |
 | `bluetooth` | optional | `true`: Bluetooth MIDI (below): the pedal advertises as OpenGP5, MIDI reaches `fw_midi`, the computer's commands work over it |
 | `usb_audio` | optional | the pedal as a USB audio interface (below): on by default with `"platform": "1.0"` or later, off for older firmwares unless `true`; `false` turns it off; `{"record_from": "control"}` for a firmware that finishes its sound on the control processor |
@@ -94,6 +95,7 @@ A blocked loop turns the LEDs full red after two seconds. See [Performance](perf
 | `void fw_para_click(void)` | a push let go within 0.6 s (just before `fw_para_up`) |
 | `void fw_para_hold(void)` | a push held 0.6 s (once, while still held; no click follows) |
 | `void fw_para_turn(int detents)` | PARA turned, + clockwise |
+| `void fw_tuner_turn(int detents)` | PARA turned while the tuner is shown, from 1.2 (below) |
 | `void fw_param_changed(unsigned id)` | a parameter changed from outside: the computer, a preset load ([Parameters](params.md)) |
 | `int fw_param_text(unsigned id, int32_t v, char *text)` | the text of a `GP5_U_CUSTOM` value, up to 15 characters |
 | `void fw_storage_changed(void)` | the computer changed this firmware's files or records: read them again |
@@ -119,6 +121,7 @@ A blocked loop turns the LEDs full red after two seconds. See [Performance](perf
 | `gp5_log(fmt, ...)` | a line for the log (below) |
 | `gp5_link_start(on_block)` | start the audio link (below) |
 | `gp5_tuner_show()`, `gp5_tuner_hide()`, `gp5_tuner_shown()`, `gp5_tuner_sound()` | the platform's tuner, from 1.1 (below) |
+| `gp5_tuner_listen()` | the guitar for the tuner while the firmware keeps playing, from 1.2 (below) |
 
 ## Bluetooth
 
@@ -213,16 +216,22 @@ From platform 1.1 every firmware can show a tuner: `gp5_tuner_show()`, from any 
 it when the foot switch is held for 0.8 s and acts on a tap only when the switch is let go, so the hold doesn't also
 switch the effect.
 
-- While it is shown, the sound is muted, or the dry guitar plays after `gp5_tuner_sound(1)` (a bypass with a tuner,
-  as NAM Loader's). The screen, the LEDs and the controls are the tuner's. `fw_draw` isn't
+- While it is shown, the sound is muted, or the dry guitar plays after `gp5_tuner_sound(1)` (a bypass with a tuner). The screen, the LEDs and the controls are the tuner's. `fw_draw` isn't
   called. A press of the foot switch or PARA closes it, and the firmware isn't told of that press. The release of
   the press that opened it still comes to the firmware.
 - The tuner shows the nearest note, how far off it is in cents and a meter (A = 440 Hz). The LEDs are green within
-  3 cents and amber otherwise. It finds 52 Hz to about 1,400 Hz, within a cent.
+  3 cents and amber otherwise. It finds 27 Hz to about 1,400 Hz, so a 5-string bass's low B (31 Hz) too, within half a cent (1.2; 1.1 found 52 Hz up, 57 Hz up at 48 kHz).
 - When it closes, the firmware's screen is drawn afresh (`fw_draw(1)`) and its sound fades back in.
 - Meanwhile `fw_tick` and `fw_midi` go on. The firmware's `fw_process` on the DSP and `on_block` on the control
   processor pause: the guitar travels in the audio link's first 32 words instead. `gp5_tuner_hide()` closes it from
   the firmware's side, and `gp5_tuner_shown()` says whether it is open.
+- From 1.2, `gp5_tuner_sound(GP5_TUNER_FIRMWARE)` keeps the firmware playing while the tuner is shown: `on_block` and
+  `fw_process` go on, and `on_block` hands the guitar to the tuner with `gp5_tuner_listen(samples, n)` (n samples at
+  the firmware's rate, full scale ±2^31; it does nothing while the tuner isn't listening, so it can be called every
+  block). NAM Loader uses it for a bypass with its own gate, EQ and levels.
+- The tuner shows what is heard under its name: MUTE, or THRU (the dry guitar or the firmware's sound), from 1.2.
+  Turning PARA while it is shown calls `fw_tuner_turn(detents)` (1.2), so a firmware can let PARA switch the sound on
+  or off with `gp5_tuner_sound`. Without it, turning PARA does nothing there, as before. NAM Loader 1.6 uses it.
 - It needs an audio link of at least 32 words. Every firmware with USB audio has one, because USB audio is on by
   default. Without one, `gp5_tuner_show()` returns 0 and nothing happens.
 - Cost: none while it's closed, except memory. The platform's share grew by about 300 bytes of DSP code, 9.6 KB of

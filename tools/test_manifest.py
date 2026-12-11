@@ -41,6 +41,9 @@ m5 = M.load(with_json(dict(base, audio={"link_words": 24}, usb_audio=False)))
 check("-DGP5_TUNER" not in M.flags(m5) and "-DGP5_TUNER" in M.flags(M.load(with_json(dict(base, audio={"link_words": 32}, usb_audio=False)))),
       "the tuner: from 32 link words")
 bad(dict(base, audio={"link_words": 208}, usb_audio=True), "USB audio from the DSP with more than 200 words")
+# 1.2: the DSP's command path from code RAM, only when asked for (it takes GP5_LARGE that 1.0 firmwares were promised)
+check("-DGP5_COMMANDS_IN_RAM" in M.flags(M.load(with_json(dict(base, audio={"commands_in_ram": True}, usb_audio=False))))
+      and "-DGP5_COMMANDS_IN_RAM" not in M.flags(m2), "commands_in_ram: only when asked for")
 # USB audio's default (decided 2026-11-24): on for firmwares written for platform 1.0 or later, off for older ones
 m8 = M.load(with_json(dict(base, platform="0.8", audio={"link_words": 264})))
 check(m8["usb_audio"] is False, "a 0.8 firmware with 264 link words still builds, without USB audio (NAM Loader 1.3.1)")

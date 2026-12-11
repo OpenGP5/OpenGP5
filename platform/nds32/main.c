@@ -46,7 +46,7 @@ void gp5_params_dsp_restart(void); uint32_t gp5_params_dsp_mask(void); int gp5_p
 int gp5_params_store_changed(uint32_t id);
 #endif
 extern const uint8_t gp5_meta[] __attribute__((weak));
-extern volatile uint32_t gp5_link_cycles, gp5_link_worst;   /* audio_link.c */
+extern volatile uint32_t gp5_link_cycles, gp5_link_worst, gp5_link_total, gp5_link_total_worst;   /* audio_link.c */
 extern volatile uint32_t gp5_link_blocks, gp5_link_lost;
 void gp5_link_check(void);                                   /* audio_link.c */
 extern char _end[];                                          /* app.ld: the end of this firmware's RAM */
@@ -512,9 +512,10 @@ static void host_dsp_cmd(void)
         /* load and memory of both processors (1.0): 7E 14 [1 = then start the worst values again] -> 7E 14 1
          * <15 u32: control: cycles per block, audio link handler last, worst, main loop longest pass, RAM used, RAM total;
          *  DSP answered (1/0), cycles per block, last, worst, late blocks, variables used, variables total,
-         *  GP5_LARGE used, GP5_LARGE total> */
+         *  GP5_LARGE used, GP5_LARGE total>, then (1.2) <the whole link handler last, worst; USB audio's part of it last,
+         *  worst (0 without USB audio)> */
         uint8_t rep[28];
-        uint32_t v[15], k;
+        uint32_t v[19], k;
         static const uint8_t reset_dsp[6] = { 8, 0, 1, 0, 0, 0 };   /* [len u16][1]: the payload's own length first */
         int reset = proto_req_len == 3 && proto_req[2] == 1;
         unsigned got = dsp_link_query(0x7F04, reset ? reset_dsp : 0, reset ? 6u : 0u, rep, sizeof rep, 30);
@@ -525,9 +526,20 @@ static void host_dsp_cmd(void)
         for (k = 0; k < 3; k++) v[8 + k] = got >= 16u ? (uint32_t)(rep[4 + 4 * k] | rep[5 + 4 * k] << 8 | rep[6 + 4 * k] << 16 | (uint32_t)rep[7 + 4 * k] << 24) : 0u;
         for (k = 0; k < 2; k++) v[11 + 2 * k] = got >= 24u ? (uint32_t)(rep[16 + 4 * k] | rep[17 + 4 * k] << 8 | rep[18 + 4 * k] << 16 | (uint32_t)rep[19 + 4 * k] << 24) : 0u;
         v[12] = 19968u; v[14] = 124928u;
+        v[15] = gp5_link_total; v[16] = gp5_link_total_worst;
+#ifdef GP5_USB_AUDIO
+        v[17] = usb_audio_cycles; v[18] = usb_audio_worst;
+#else
+        v[17] = v[18] = 0u;
+#endif
         pl[2] = 1; n = 3;
-        for (k = 0; k < 15; k++) for (i = 0; i < 4; i++) pl[n++] = (uint8_t)(v[k] >> (8 * i));
-        if (reset) { gp5_link_worst = 0; loop_worst = 0; }
+        for (k = 0; k < 19; k++) for (i = 0; i < 4; i++) pl[n++] = (uint8_t)(v[k] >> (8 * i));
+        if (reset) {
+            gp5_link_worst = 0; gp5_link_total_worst = 0; loop_worst = 0;
+#ifdef GP5_USB_AUDIO
+            usb_audio_worst = 0;
+#endif
+        }
     } else if (proto_req[1] == 0x19 && (proto_req_len == 2 || proto_req_len == 3)) {
         /* USB audio (1.0): 7E 19 [0 = the pedal's own sound off while the computer plays, 1 = on] -> 7E 19 1 <direct
          * 0/1> <computer playing 0/1> <playback: ran dry u32> <overflowed u32> <clock correction, ppm i32>
@@ -611,6 +623,7 @@ __attribute__((weak)) void fw_para_up(void) {}
 __attribute__((weak)) void fw_para_click(void) {}
 __attribute__((weak)) void fw_para_hold(void) {}
 __attribute__((weak)) void fw_para_turn(int detents) { (void)detents; }
+__attribute__((weak)) void fw_tuner_turn(int detents) { (void)detents; }
 __attribute__((weak)) void fw_storage_changed(void) {}
 __attribute__((weak)) void fw_dsp_ready(void) {}
 __attribute__((weak)) void fw_midi(const uint8_t *msg, unsigned n) { (void)msg; (void)n; }
@@ -910,6 +923,7 @@ static void monitor(void)
         if ((ab == 3 || ab == 0) && det != ldet) {
             midi_send(0xB0, 16, (uint8_t)(det & 0x7F));
             if (!gp5_tuner_shown()) fw_para_turn(det - ldet);
+            else fw_tuner_turn(det - ldet);         /* (1.2: e.g. the sound on or muted) */
             ldet = det;
         }
 

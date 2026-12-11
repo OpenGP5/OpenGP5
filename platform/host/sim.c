@@ -51,6 +51,7 @@ __attribute__((weak)) void fw_para_up(void) {}
 __attribute__((weak)) void fw_para_click(void) {}
 __attribute__((weak)) void fw_para_hold(void) {}
 __attribute__((weak)) void fw_para_turn(int detents) { (void)detents; }
+__attribute__((weak)) void fw_tuner_turn(int detents) { (void)detents; }
 __attribute__((weak)) void fw_storage_changed(void) {}
 __attribute__((weak)) void fw_dsp_ready(void) {}
 __attribute__((weak)) int fw_take(uint32_t *id, uint32_t *value) { (void)id; (void)value; return 0; }
@@ -299,7 +300,7 @@ int main(int argc, char **argv)
                 if (!gp5_tuner_input(1, 0)) { if (para_down && !para_held) fw_para_click(); fw_para_up(); }
                 para_down = 0;
             }
-            else if (!strcmp(next_op, "turn")) { if (!gp5_tuner_shown()) fw_para_turn((int)a1); }
+            else if (!strcmp(next_op, "turn")) { if (!gp5_tuner_shown()) fw_para_turn((int)a1); else fw_tuner_turn((int)a1); }
             else if (!strcmp(next_op, "knob")) knob = (unsigned)(a1 < 0 ? 0 : a1 > 255 ? 255 : a1);
 #ifdef GP5_HAS_PARAMS
             else if (!strcmp(next_op, "set")) { if (a1 < GP5_NPARAMS) gp5_params_set_outside((unsigned)a1, (int32_t)a2); else fw_param_set((uint32_t)a1, (uint32_t)a2); }

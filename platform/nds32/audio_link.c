@@ -37,6 +37,7 @@ static int32_t in_copy[LINK_T];
 static unsigned cur, waiting, started, resync;   /* resync: the last frame had no sync word: arm in the gap */
 volatile uint32_t gp5_link_t_in, gp5_link_t_out;     /* cycle counter at the handler's last start / end (bt/ble.c) */
 volatile uint32_t gp5_link_cycles, gp5_link_worst;   /* the firmware's on_block: cycles last block, worst (7E 14) */
+volatile uint32_t gp5_link_total, gp5_link_total_worst; /* the whole handler (on_block, USB audio, the tuner) (7E 14, 1.2) */
 static void (*on_block)(const int32_t *in, int32_t *out);
 volatile uint32_t gp5_link_blocks, gp5_link_early, gp5_link_failed, gp5_link_lost, gp5_link_lag;
 
@@ -60,11 +61,18 @@ static const int32_t *find_words(const int32_t *raw)       /* the words after th
     for (a_ = (uint32_t)(p); a_ < (uint32_t)(p) + BYTES; a_ += 32u) __nds32__cctlva_wbinval_one_lvl(op, (void *)a_); \
     __nds32__dsb(); } while (0)
 
-/* until chip select is high (between two exchanges); at most ~200,000 polls (a few ms), so a missing level can't hang */
-static void wait_gap(void)
+/* until chip select is high (between two exchanges); at most ~200,000 polls (a few ms), so a missing level can't hang.
+ * Counted for the diagnostics: the waits, those that ran out, and the cycles spent. */
+volatile uint32_t gp5_link_waits, gp5_link_wait_out, gp5_link_wait_cyc;
+static uint32_t wait_gap(void)
 {
     unsigned n = 200000u;
+    uint32_t c0 = __nds32__mfsr(NDS32_SR_PFMC0), c;
     while (!gp5_spis_cs_idle() && --n) { }
+    c = __nds32__mfsr(NDS32_SR_PFMC0) - c0;
+    gp5_link_waits++; gp5_link_wait_cyc += c;
+    if (!n) gp5_link_wait_out++;
+    return c;
 }
 
 /* Diagnostics (1.1), to find why heavy on_block work can leave the link at half rate (a test reverb's convolver, 2026-12-03:
@@ -74,7 +82,7 @@ static void wait_gap(void)
  * ring; at the second frame in a row without the DSP's sync word the ring is frozen after LK_N / 2 more runs, and the
  * main loop logs it (gp5_link_check). A few register reads a block. */
 #define LK_N 12u
-typedef struct { uint32_t dt, spis, rxs, txs; uint8_t cs_in, cs_arm, sync, early; } lk_ev_t;
+typedef struct { uint32_t dt, spis, rxs, txs, wait; uint8_t cs_in, cs_arm, sync, early, lag; } lk_ev_t;
 static lk_ev_t lk_ring[LK_N];
 static unsigned lk_pos, lk_after, lk_bad;
 static volatile int lk_state;                       /* 0 recording, 1 counting down, 2 frozen (to be logged) */
@@ -112,7 +120,10 @@ void gp5_link_irq(void)
      * the next exchange is armed between two of the DSP's (chip select high, ~80 us of each block): back in step at
      * once. Otherwise at once, as always (a few bytes late is fine: the sync word is looked for in the first PAD
      * bytes; waiting for the gap every time skipped whole exchanges now and then: clicks). */
-    if (resync) wait_gap();
+    /* Late (this run more than 1.1 blocks after the last, e.g. interrupts held): the DSP may already be sending the next
+     * exchange, and arming now would cut it in two and the one after (2 frames lost a time, measured 2026-12-08 with
+     * work/link-stress). Wait for the gap then too: when it isn't needed the wait ends before the next exchange anyway. */
+    ev.wait = (resync || (gp5_link_blocks > 2u && ev.dt > LK_BLOCK + LK_BLOCK / 10u)) ? wait_gap() : 0u;
     ev.cs_arm = (uint8_t)gp5_spis_cs_idle();
     if (!ev.cs_arm) gp5_link_mid++;
     gp5_spis_rearm(tx[cur], rx[cur], BYTES);
@@ -127,6 +138,7 @@ void gp5_link_irq(void)
         resync = !in;
         if (!in) { for (i = 0; i < LINK_T; i++) in_copy[i] = 0; in = in_copy; gp5_link_lost++; }
         ev.sync = (uint8_t)!resync;
+        ev.lag = (uint8_t)(resync ? 0xFFu : gp5_link_lag);
         if (lk_state < 2) {
             lk_ring[lk_pos] = ev; lk_pos = (lk_pos + 1u) % LK_N;
             lk_bad = resync ? lk_bad + 1u : 0u;
@@ -149,6 +161,8 @@ void gp5_link_irq(void)
     LINES(tx[k], NDS32_CCTL_L1D_VA_WB);
     gp5_link_blocks++;
     gp5_link_t_out = __nds32__mfsr(NDS32_SR_PFMC0);
+    gp5_link_total = gp5_link_t_out - gp5_link_t_in;
+    if (gp5_link_total > gp5_link_total_worst && gp5_link_blocks > 100u) gp5_link_total_worst = gp5_link_total;
 }
 
 static void link_arm(void)                         /* (re)start the exchanges from a clean state */
@@ -195,13 +209,14 @@ void gp5_link_check(void)
         static unsigned dumps;
         unsigned i;
         if (dumps++ < 4u) {
-            gp5_log("audio link: frames lost (mid-exchange re-arms %u, overruns %u, DMA errors %u, slow runs %u, lost %u, early %u); last %u runs:",
+            gp5_log("audio link: frames lost (mid-exchange re-arms %u, overruns %u, DMA errors %u, slow runs %u, lost %u, early %u, gap waits %u, %u ran out); last %u runs:",
                     (unsigned)gp5_link_mid, (unsigned)gp5_link_ovr, (unsigned)gp5_link_err, (unsigned)gp5_link_slow,
-                    (unsigned)gp5_link_lost, (unsigned)gp5_link_early, LK_N);
+                    (unsigned)gp5_link_lost, (unsigned)gp5_link_early, (unsigned)gp5_link_waits, (unsigned)gp5_link_wait_out, LK_N);
             for (i = 0; i < LK_N; i++) {
                 const lk_ev_t *e = &lk_ring[(lk_pos + i) % LK_N];
-                gp5_log(" dt %u%% spis %x rx %x tx %x cs %u/%u sync %u early %u", (unsigned)(e->dt * 100u / LK_BLOCK),
-                        (unsigned)e->spis, (unsigned)e->rxs, (unsigned)e->txs, e->cs_in, e->cs_arm, e->sync, e->early);
+                gp5_log(" dt %u%% spis %x rx %x tx %x cs %u/%u sync %u lag %u early %u wait %u%%", (unsigned)(e->dt * 100u / LK_BLOCK),
+                        (unsigned)e->spis, (unsigned)e->rxs, (unsigned)e->txs, e->cs_in, e->cs_arm, e->sync, e->lag,
+                        e->early, (unsigned)(e->wait * 100u / LK_BLOCK));
             }
         }
         lk_bad = 0; lk_state = 0;                   /* record again (logged at most 4 times) */

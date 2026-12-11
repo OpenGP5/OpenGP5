@@ -223,6 +223,16 @@ NO_SAVED_HINT = ("If everything else matches the known stall, the stall may be s
                  "start the pedal normally, run `j7_nudge.py save`, then put it in update mode and try again.")
 
 
+def no_saved_hint(path):
+    """when no saved table was found: where it was looked for (OpenGP5 #22: saved as one user, checked as root, whose
+    home folder is another)"""
+    return (f"No saved table was found at {path}. If you ran save before, run check and nudge as the same user "
+            "(sudo changes the home folder), or give the file with --table. " + NO_SAVED_HINT)
+
+
+def only_table(bad): return bool(bad) and all("vector table" in b for b in bad)
+
+
 def stalled_state(ocd, saved=None):
     """Halt and read what decides it. Returns (regs dict, list of problems, the table to copy). Leaves the DSP halted.
     saved: the clean table from `save`, or None."""
@@ -266,29 +276,34 @@ def cmd_save(ocd, path=SAVED_TABLE):
     return 0
 
 
-def cmd_check(ocd, saved=None):
+def cmd_check(ocd, saved=None, table_path=SAVED_TABLE):
     info = ocd.cmd("dap info").strip().splitlines()
     print("connected over J7: " + (info[0] if info else "(no DAP info)"))
     regs, bad, _ = stalled_state(ocd, saved)
     print("registers: " + ", ".join(f"{k} {v:#010x}" for k, v in regs.items()))
     ocd.cmd("resume")
+    if bad and saved is None and only_table(bad):
+        # (every register as in the known stall; only the table read differs, and there's no saved copy to use)
+        print("This looks like the known stall, but the vector table read through it is damaged:\n  - " + "\n  - ".join(bad))
+        print(no_saved_hint(table_path))
+        return 1
     if bad:
         print("Not the updater stall this fixes:\n  - " + "\n  - ".join(bad))
         print("(Normal when the pedal is running normally, or after `gp5tool.py tickfix --apply`.)")
-        if saved is None and any("vector table" in b for b in bad): print(NO_SAVED_HINT)
+        if saved is None and any("vector table" in b for b in bad): print(no_saved_hint(table_path))
         return 1
     print("The DSP's updater is stalled the known way: `j7_nudge.py nudge` gets it through this session." +
           (" (Using the saved copy of the table.)" if saved is not None else ""))
     return 0
 
 
-def cmd_nudge(ocd, saved=None):
+def cmd_nudge(ocd, saved=None, table_path=SAVED_TABLE):
     if ocd.read32(DHCSR)[0] & 0x20000:
         raise Problem("the DSP was already halted (another debugger?): stop it and try again")
     regs, bad, table = stalled_state(ocd, saved)
     if bad:
         ocd.cmd("resume")
-        hint = "\n" + NO_SAVED_HINT if saved is None and any("vector table" in b for b in bad) else ""
+        hint = "\n" + no_saved_hint(table_path) if saved is None and any("vector table" in b for b in bad) else ""
         raise Problem("refusing, nothing changed: this isn't the known stall:\n  - " + "\n  - ".join(bad) +
                       "\nIs the pedal in update mode (hold the foot switch and PARA while plugging it in) and has "
                       "nothing been nudged since it started?" + hint)
@@ -332,7 +347,7 @@ def main(argv=None):
         saved = None if a.what == "save" else load_saved(a.table)
         ocd = OpenOCD(a.openocd, a.port, a.adapter)
         if a.what == "save": return cmd_save(ocd, a.table)
-        return cmd_check(ocd, saved) if a.what == "check" else cmd_nudge(ocd, saved)
+        return cmd_check(ocd, saved, a.table) if a.what == "check" else cmd_nudge(ocd, saved, a.table)
     except FileNotFoundError:
         print("OpenOCD isn't installed (or give its path with --openocd): see docs/platform/j7-recovery.md"); return 2
     except Problem as e:

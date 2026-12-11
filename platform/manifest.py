@@ -21,7 +21,8 @@ FIELDS = {"id": str, "name": str, "version": str, "author": str, "url": str, "li
           "platform": str, "audio": dict, "control": dict, "presets": int, "legacy_tag": str, "bluetooth": bool,
           "usb_audio": (bool, dict)}
 REQUIRED = ("id", "name", "version")
-AUDIO = {"sample_rate": (44100, 48000), "link_words": None, "link_early": (False, True), "link": (False, True)}
+AUDIO = {"sample_rate": (44100, 48000), "link_words": None, "link_early": (False, True), "link": (False, True),
+         "commands_in_ram": (False, True)}
 CONTROL = {"mhz": (288, 320)}
 LINK_WORDS_MAX = 264                                     # the most measured to run reliably (48 kHz, 2026-11-16)
 USB_WORDS = 64                                           # USB audio's share of the link per direction (64 frames, stereo 16-bit)
@@ -141,6 +142,8 @@ def flags(m, folder=None):
         if a.get("link_early"):
             f.append("-DGP5_LINK_EARLY")
         f.append(f'-DGP5_LINK_WORDS={a.get("link_words", 128)}u')
+    if a.get("commands_in_ram"):
+        f.append("-DGP5_COMMANDS_IN_RAM")             # 1.2: the DSP's command path from code RAM (responder.c)
     u = m.get("usb_audio", False)
     if u:
         w = a.get("link_words", 128) if a["link"] else 0

@@ -66,14 +66,21 @@
 
 static void fw_init(void);
 static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right);
-static int  fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n);
+/* With "commands_in_ram" (1.2, firmware.json audio) fw_command and fw_param run from the code-RAM block, with the
+ * platform's command path: from flash they push the audio code out of the fetch cache. Called only between blocks */
+#ifdef GP5_COMMANDS_IN_RAM
+#define GP5_CMD_CODE GP5_CODE_RAM
+#else
+#define GP5_CMD_CODE
+#endif
+static int  fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n) GP5_CMD_CODE;
 /* Parameters (1.0, a firmware with params.h; gp5_params.h): the platform keeps every value (gp5_param(id), the
  * default until the control processor sends one) and calls fw_param() with each change, before the next
  * fw_process(). A firmware with parameters defines it (even an empty one). Link command 0x7F10 is the platform's
  * then; the firmware's own commands start at 0x7F11. */
 #include "gp5_params.h"
 #ifdef GP5_HAS_PARAMS
-static void fw_param(uint32_t id, int32_t value);
+static void fw_param(uint32_t id, int32_t value) GP5_CMD_CODE;
 #endif
 
 static void     gp5_reply(const uint8_t *payload, uint32_t n);   /* one link frame; payload starts with [cmd][len] */

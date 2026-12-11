@@ -52,6 +52,6 @@ Valeton Suite can fail when you try to return from OpenGP5.
 The pedal starts with Valeton's **factory presets**. To get your own presets back:
 
 1. Open Launchpad's [Backups page](../../launchpad/backups/) and restore the backup you made before switching.
-2. Import any SnapTones and user IRs you exported in Valeton Suite.
+2. Flashing Valeton's firmware clears SnapTones and user IRs. Restore them from a backup made on OpenGP5 1.2 or later.
 
-Without those backups and exports, flashing Valeton's firmware does not restore your custom data.
+Without a backup, flashing Valeton's firmware does not bring back your presets, SnapTones or user IRs.
