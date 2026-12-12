@@ -5,6 +5,15 @@ From 1.0, no 1.x release breaks a firmware written for 1.0 (see Versions in the 
 
 Each entry says what changed in that release. Use the current guides to set up the tools or fix a failed flash.
 
+## Unreleased
+
+### Fixed
+
+- **A flash stopped by error code 01 no longer blames the DSP updater fault.** 01 means the pedal's loader received a
+  damaged message, most likely because Windows 11 split it. `gp5tool.py` and the web flasher now say so and link to the
+  driver change that helps ([Known limits](https://opengp5.github.io/docs/platform/known-limits/#windows-11-error-code-01)). A pedal with
+  the DSP fault gives no answer instead.
+
 ## 1.2.0: the tuner reads a bass, and a firmware can keep playing while it shows
 
 Platform 1.2.0. Firmwares written for 1.0 and 1.1 build unchanged.

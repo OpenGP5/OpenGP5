@@ -17,9 +17,13 @@ Try these steps to flash a working build:
    the screen alone is not a reliable check.
 4. **[Flash again](../flash/).** Choose a build that worked before, another build or Valeton's firmware.
 
+If the flash stops with **error code 01** on Windows 11, change the pedal's MIDI driver first:
+[Windows 11: error code 01](../../platform/known-limits/#windows-11-error-code-01).
+
 ### When USB isn't enough
 
-Some GP-5s have a fault in the DSP updater. The flash stops at the start of the DSP section with each tool.
+Some GP-5s have a fault in the DSP updater. The flash stops at the start of the DSP section with each tool, and the
+tools say **no answer**.
 Valeton Suite may stop at 0 %. If the flash has written no DSP data, unplug the pedal and plug it back in.
 It should run its old build. A pedal stuck on **BOOTLOAD** may also need the steps below.
 

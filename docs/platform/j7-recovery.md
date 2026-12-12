@@ -10,6 +10,8 @@ The DSP is the digital signal processor that handles sound.
 - The flash stops at the start of a DSP part (`dsp`, `dsp-data` or `models`), before anything is written to it.
 - It happens every time, with every tool: Launchpad, the web flasher, `gp5tool.py`, Valeton Suite.
 - The app part (`app`) and the presets (`presets`) on their own do flash.
+- The tools say **no answer**. If they say **error code 01**, the computer is the likely cause, not this fault. Follow
+  [Windows 11: error code 01](known-limits.md#windows-11-error-code-01) before you open the pedal.
 
 If the pedal starts after you unplug and reconnect it, its old build still runs.
 Use this guide to get past the fault when installing a new build. If the pedal now always starts in update mode (the
@@ -162,6 +164,13 @@ Run `gp5tool.py tickfix` to check the fix's state. Other flash faults still need
 
 ## Troubleshooting
 
+- **The flash in step 4 stops with error code 01**: the nudge worked, but the pedal received a damaged message. On
+  Windows 11, [change the MIDI driver](known-limits.md#windows-11-error-code-01), then repeat from step 1.
+- **The pedal isn't on USB with the case open**: if you unplugged the screen to reach J7, plug it back in. On one pedal,
+  USB came back only with the screen connected (ModelerLab, OpenGP5 #18).
+- **An adapter keeps timing out**: try another one. On Windows, ModelerLab (OpenGP5 #18) got past an FT232H's timeouts
+  with an ST-Link V2 clone, the WinUSB driver (Zadig) and OpenOCD's native `st-link` driver. `j7_nudge.py` uses the older
+  `hla` driver, so this needs a change to its OpenOCD setup for now.
 - **OpenOCD can't connect** ("Error connecting DP", no DAP info): check the three wires first. If they're right,
   unplug both devices before checking the SWCLK and SWDIO connections against the pin table. On Linux, OpenOCD may need permission for USB devices (run it
   once with `sudo`, or add a udev rule for `0403:6014`, or `0483:3748` for an ST-Link). On Windows, the FT232H needs
