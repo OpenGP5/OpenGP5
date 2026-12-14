@@ -38,13 +38,12 @@ export class Problem extends Error {
   status = null;     // the pedal's last update status when it refused a frame (null: it didn't answer)
 }
 
-// Why the first section didn't start. The factory loader answers 01 to a message that reached it cut off or damaged: it
-// takes each USB packet as a whole message, and Windows 11 may split one (OpenGP5 #17, #20, #23; microsoft/MIDI#944).
-// A stalled DSP updater gives no answer at all: the loader waits for it without end.
+// Why the first section didn't start. 01: the loader answered and refused. Two pedals that did this flashed once a
+// version check was sent before ENTER (OpenGP5 #17, #20); they probably have another factory loader than the one this
+// was written for. A stalled DSP updater gives no answer at all: the loader waits for it without end.
 const DOCS = "https://opengp5.github.io/docs/platform/known-limits/";
-export const REFUSED = "Nothing was written. The message reached the pedal damaged. This is not the DSP updater fault.\n" +
-  `On Windows 11, switch the pedal's MIDI driver to "USB Audio Device" and flash again: ${DOCS}#windows-11-error-code-01\n` +
-  "On any system: plug the pedal straight into the computer, or try another cable, port or computer.";
+export const REFUSED = "Nothing was written. The pedal refused to start the update. This is not the DSP updater fault.\n" +
+  `Some pedals seem to need a version check that this tool doesn't send yet: ${DOCS}#error-code-01`;
 export const STALLED = "Nothing was written. If this happens every time, the audio processor's updater is stalling, " +
   `a known fault on some pedals: ${DOCS}#reported-dsp-update-fault`;
 

@@ -295,10 +295,10 @@ class FlashRuns(unittest.TestCase):
         self.assertEqual(p.written, {}); self.assertFalse(p.ended)
 
     def test_refused_erase_is_not_called_a_stall(self):
-        """Error 01 = the loader got the message damaged (Windows 11 splits it): not the DSP updater's fault."""
+        """Error 01 = the loader answered and refused: not the DSP updater's fault."""
         p = FakePedal(MODE_LOADER, nak_begin=True)
         with self.assertRaises(Problem) as c: self.run_flash(p)
-        self.assertIn("error code 01", str(c.exception)); self.assertIn("Windows 11", str(c.exception))
+        self.assertIn("error code 01", str(c.exception)); self.assertIn("version check", str(c.exception))
         self.assertNotIn("stalling", str(c.exception))
         self.assertEqual(p.written, {}); self.assertFalse(p.ended)
 

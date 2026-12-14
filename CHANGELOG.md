@@ -9,10 +9,10 @@ Each entry says what changed in that release. Use the current guides to set up t
 
 ### Fixed
 
-- **A flash stopped by error code 01 no longer blames the DSP updater fault.** 01 means the pedal's loader received a
-  damaged message, most likely because Windows 11 split it. `gp5tool.py` and the web flasher now say so and link to the
-  driver change that helps ([Known limits](https://opengp5.github.io/docs/platform/known-limits/#windows-11-error-code-01)). A pedal with
-  the DSP fault gives no answer instead.
+- **A flash stopped by error code 01 no longer blames the DSP updater fault.** A pedal with that fault gives no answer.
+  01 means the pedal refused to start the update. Some pedals seem to need a version check that the tools don't send
+  yet ([Known limits](https://opengp5.github.io/docs/platform/known-limits/#error-code-01)). For a short time the tools
+  and the docs blamed Windows 11 and advised another MIDI driver; that was wrong.
 
 ## 1.2.0: the tuner reads a bass, and a firmware can keep playing while it shows
 
