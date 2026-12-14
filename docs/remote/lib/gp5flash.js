@@ -1,4 +1,4 @@
-// Copied from web/flasher/gp5flash.js by web/remote/sync.mjs: edit the original, then run node web/remote/sync.mjs.
+// Copied from docs/flasher/gp5flash.js: edit that file, then run node docs/remote/sync.mjs.
 // GP-5 flasher core: image checks, USB-MIDI framing and the factory loader's update session.
 // A port of tools/gp5tool.py + tools/gp5_proto.py + tools/htfw.py (same frames, waits and retries).
 // (catalog.js: the reader for a firmware's metadata.) No browser APIs in here: the MIDI connection comes in as a `ports` object (webmidi.js on a page,

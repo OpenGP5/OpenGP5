@@ -148,8 +148,7 @@ test("no Web Bluetooth: iPhone is sent to Bluefy / BLE Link, Android to Chrome",
   assert.match(bluetoothSupport({ userAgent: "Chrome", bluetooth: { requestDevice() {} } }, false).text, /https/);
 });
 
-const full = (() => { try { readFileSync(new URL("../../../apps/launchpad/src/lib/device.js", import.meta.url)); return true; } catch { return false; } })();
-test("the shared code in lib/ is up to date with its originals", { skip: !full && "the originals aren't in this copy" }, async () => {
+test("the shared code in lib/ is up to date with its originals", async () => {
   const { execFileSync } = await import("node:child_process");
   execFileSync(process.execPath, [fileURLToPath(new URL("../sync.mjs", import.meta.url)), "--check"]);
   assert.ok(readFileSync(new URL("../lib/icons.js", import.meta.url), "utf8").includes('"bluetooth"'));

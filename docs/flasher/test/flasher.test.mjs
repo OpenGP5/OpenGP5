@@ -1,5 +1,5 @@
 // Tests for gp5flash.js against a simulated pedal (the same model as tools/test_gp5tool.py's FakePedal).
-//   node --test web/flasher/test/
+//   node --test docs/flasher/test/
 // Golden check: the frames for a given image must equal what tools/gp5tool.py sends (golden.json, written
 // by tools/web_flasher_golden.py).
 import { test } from "node:test";
