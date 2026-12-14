@@ -17,7 +17,7 @@ Try these steps to flash a working build:
    the screen alone is not a reliable check.
 4. **[Flash again](../flash/).** Choose a build that worked before, another build or Valeton's firmware.
 
-If the flash stops with **error code 01**, flashing again won't help:
+If the flash stops with **error code 01**, use the latest gp5tool or the web flasher:
 see [Error code 01](../../platform/known-limits/#error-code-01).
 
 ### When USB isn't enough

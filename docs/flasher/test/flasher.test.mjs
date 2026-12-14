@@ -113,6 +113,36 @@ test("flash: a refused erase (error 01) isn't called a stall", async () => {
   assert.deepEqual(p.written, {}); assert.equal(p.ended, false);
 });
 
+test("version check: Valeton Suite's frame, and the version to announce", () => {
+  assert.equal(Buffer.from(F.versionCheck("V103")).toString("hex"), "f0010f0001000000070101060905060301030003030000f7");
+  const te = new TextEncoder();
+  const crc32 = (b) => { let c = ~0; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xEDB88320 : c >>> 1; } return ~c >>> 0; };
+  const le = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24];
+  const app = (version) => { const j = te.encode(JSON.stringify({ id: "x", name: "X", version })), n = (j.length + 4) & ~3;
+    return Uint8Array.from([...tinyApp(0x200), ...te.encode("GP5META1"), ...le(n), ...j, ...new Uint8Array(n - j.length), ...le(crc32(j))]); };
+  const dsp = new Uint8Array(0x500); dsp.set(te.encode("V106"), 8);
+  for (const [v, want] of [["1.3.0", "V130"], ["2.0.0-beta.1", "V200"], ["1.12.3", "V193"]]) assert.equal(F.updateVersion([[0x63, dsp], [0x62, app(v)]]), want);
+  assert.equal(F.updateVersion([[0x63, dsp], [0x62, tinyApp(0x200)]]), "V106");
+  assert.equal(F.updateVersion([[0x62, tinyApp(0x200)]]), "V130");
+});
+
+test("flash: a pedal that wants a version check gets it before ENTER", async () => {
+  const p = new FakePedal(F.MODE_LOADER, { wantsVersion: ["V130"] });
+  await F.flash(p, SMALL, say, null, "V130");
+  assert.deepEqual(p.checks, ["V130"]); assert.ok(p.ended);
+  assert.ok(p.sentCmds.indexOf("17,105") < p.sentCmds.indexOf("17,96"));
+  for (const [t, d] of SMALL) assert.deepEqual(p.written[t], d);
+});
+
+test("flash: a refused version is followed by the known one; then it gives up with nothing written", async () => {
+  const p = new FakePedal(F.MODE_LOADER, { wantsVersion: ["V130"] });
+  await F.flash(p, SMALL, say, null, "V100");
+  assert.deepEqual(p.checks, ["V100", "V130"]); assert.ok(p.ended);
+  const q = new FakePedal(F.MODE_LOADER, { wantsVersion: [] });
+  await assert.rejects(F.flash(q, SMALL, say, null, "V100"), (e) => /V100, V130/.test(e.message) && /Nothing was written/.test(e.message));
+  assert.deepEqual(q.written, {}); assert.equal(q.ended, false);
+});
+
 test("flash: dying mid-section reports INCOMPLETE and never ends the image", async () => {
   const p = new FakePedal(F.MODE_LOADER, { dieAt: 500 });
   await assert.rejects(F.flash(p, SMALL, say), (e) => /INCOMPLETE/.test(e.message) && /Recovery/.test(e.message));

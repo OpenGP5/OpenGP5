@@ -27,15 +27,18 @@ A flash may stop with **stopped acknowledging at the erase ... (error code 01)**
 not the DSP fault above: a pedal with that fault gives **no answer**. Error 01 means the pedal answered and refused to
 start.
 
-Some GP-5s seem to need a version check at the start of an update, which the OpenGP5 tools don't send yet. Two people
-with this error flashed their pedals after they added one to `gp5tool.py`: see
-[#20](https://github.com/OpenGP5/OpenGP5/issues/20) and [#17](https://github.com/OpenGP5/OpenGP5/issues/17).
-These pedals probably have a different factory loader. That isn't confirmed, and it isn't known how many pedals need
-the check.
+Some GP-5s seem to need a version check at the start of an update. Two people with this error flashed their pedals
+after they added one to `gp5tool.py`: see [#20](https://github.com/OpenGP5/OpenGP5/issues/20) and
+[#17](https://github.com/OpenGP5/OpenGP5/issues/17). These pedals probably have a different factory loader. That isn't
+confirmed, and it isn't known how many pedals need the check.
 
-Until the tools support it, flashing again gives the same error. Unplug the pedal and plug it back in: it should run
-the firmware it had. If you see this error, [report it](https://github.com/OpenGP5/OpenGP5/issues) and say whether the
-pedal came with Chinese menus.
+`gp5tool.py` in this repository and the web flasher now send a version check. This has not been tested on an affected
+pedal yet. Launchpad 0.6.0 and earlier don't send it.
+
+If you see this error, download the latest tools or reload the web flasher, then flash again. If it still stops with
+error code 01, unplug the pedal and plug it back in: it should run the firmware it had. Then
+[report it](https://github.com/OpenGP5/OpenGP5/issues), with the whole message and whether the pedal came with Chinese
+menus.
 
 An earlier version of this page blamed Windows 11 and advised another MIDI driver. Both people tried that and still
 got the error. It also happened on Linux.

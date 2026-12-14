@@ -164,8 +164,8 @@ Run `gp5tool.py tickfix` to check the fix's state. Other flash faults still need
 
 ## Troubleshooting
 
-- **The flash in step 4 stops with error code 01**: the pedal answers but refuses to start the update. It may need a
-  version check that the tools don't send yet. See [Error code 01](known-limits.md#error-code-01).
+- **The flash in step 4 stops with error code 01**: the pedal answers but refuses to start the update. Get the
+  latest tools, which send a version check, and try again. See [Error code 01](known-limits.md#error-code-01).
 - **The pedal isn't on USB with the case open**: if you unplugged the screen to reach J7, plug it back in. On one pedal,
   USB came back only with the screen connected (ModelerLab, OpenGP5 #18).
 - **An adapter keeps timing out**: try another one. On Windows, ModelerLab (OpenGP5 #18) got past an FT232H's timeouts

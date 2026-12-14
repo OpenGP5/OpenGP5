@@ -9,10 +9,12 @@ Each entry says what changed in that release. Use the current guides to set up t
 
 ### Fixed
 
+- **gp5tool and the web flasher send a version check before an update.** Some pedals seem to refuse an update without
+  one (error code 01). Two people flashed such pedals with a check of their own; this one isn't tested on an affected
+  pedal yet ([Known limits](https://opengp5.github.io/docs/platform/known-limits/#error-code-01)).
 - **A flash stopped by error code 01 no longer blames the DSP updater fault.** A pedal with that fault gives no answer.
-  01 means the pedal refused to start the update. Some pedals seem to need a version check that the tools don't send
-  yet ([Known limits](https://opengp5.github.io/docs/platform/known-limits/#error-code-01)). For a short time the tools
-  and the docs blamed Windows 11 and advised another MIDI driver; that was wrong.
+  01 means the pedal refused to start the update. For a short time the tools and the docs blamed Windows 11 and advised
+  another MIDI driver; that was wrong.
 
 ## 1.2.0: the tuner reads a bass, and a firmware can keep playing while it shows
 
