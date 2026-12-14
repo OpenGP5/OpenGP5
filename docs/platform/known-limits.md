@@ -32,8 +32,8 @@ after they added one to `gp5tool.py`: see [#20](https://github.com/OpenGP5/OpenG
 [#17](https://github.com/OpenGP5/OpenGP5/issues/17). These pedals probably have a different factory loader. That isn't
 confirmed, and it isn't known how many pedals need the check.
 
-`gp5tool.py` in this repository and the web flasher now send a version check. This has not been tested on an affected
-pedal yet. Launchpad 0.6.0 and earlier don't send it.
+`gp5tool.py` in this repository, the web flasher and Launchpad from 0.6.1 send a version check. This has not been tested
+on an affected pedal yet. Launchpad 0.6.0 and earlier don't send it.
 
 If you see this error, download the latest tools or reload the web flasher, then flash again. If it still stops with
 error code 01, unplug the pedal and plug it back in: it should run the firmware it had. Then

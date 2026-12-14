@@ -4,11 +4,6 @@ What is open in OpenGP5 and the apps and firmwares around it. The list has no da
 spare time. To take something on, open an [issue](https://github.com/OpenGP5/OpenGP5/issues) or a
 [discussion](https://github.com/OpenGP5/OpenGP5/discussions) first, so two people don't do the same work.
 
-## Being worked on
-
-- **Launchpad's next release:** the version check some pedals need before an update (already in `gp5tool.py` and the web
-  flasher), and a portable Windows version that needs no install.
-
 ## Needs testing on a pedal
 
 - The version check, on a pedal that refused updates with error code 01
