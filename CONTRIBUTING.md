@@ -5,7 +5,7 @@ Help by reporting clear steps, making focused changes or improving the docs.
 
 ## Ways to help
 
-- **Try it on your pedal and tell us how it went.** OpenGP5 has run on only a handful of GP-5s so far. The
+- **Test on a pedal.** OpenGP5 has run on a small number of GP-5s. The
   [beta-testing checklist](BETA-TESTING.md) takes about an hour. A
   [hardware report](https://github.com/OpenGP5/OpenGP5/issues/new?template=hardware.yml) can describe passed checks as well as faults.
 - **Write a firmware.** Start from the [firmware template](https://github.com/OpenGP5/firmware-template), then
