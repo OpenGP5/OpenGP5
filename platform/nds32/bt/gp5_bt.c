@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include "bt/ble.h"
 #include "gp5_firmware.h"
+#include "hal/flash.h"
 #ifdef GP5_BT_TRACE
 extern volatile uint32_t gp5_crash[4];
 #endif
@@ -52,8 +53,12 @@ void gp5_bt_start(void)
                                    0x4B, 0xE8, 0xED, 0x5A, 0x0E, 0xB8, 0x03 };
     static const uint8_t scan[] = { 0x08, 0x09, 'O', 'p', 'e', 'n', 'G', 'P', '5' };   /* the name ("GP-5" before 1.0) */
     uint8_t a[6];
-    int r;
+    uint32_t f[2] = { 0, 0 }, chip = R32(0x40030000u) & 0xFFFFu;
+    int r, own;
     address(a);
+    if (gp5_flash_read_cmd(BLE_TRIM_FLASH, f, sizeof f)) f[0] = 0;
+    own = ble_crystal_pick(&ble_crystal, (const uint8_t *)f, chip);
+    gp5_log("bluetooth: crystal trim %02X (%s), chip %04X", ble_crystal.trim, own ? "this unit's" : "default", (unsigned)chip);
     r = ble_start(a, adv, sizeof adv, scan, sizeof scan);
     if (r) gp5_log("bluetooth: the radio didn't start (step %d)", r);
     else gp5_log("bluetooth: advertising as OpenGP5 (%02X:%02X:%02X:%02X:%02X:%02X)", a[5], a[4], a[3], a[2], a[1], a[0]);

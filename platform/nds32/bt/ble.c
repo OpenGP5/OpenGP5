@@ -14,9 +14,11 @@
 #include "radio.h"
 #include "ble.h"
 
+#ifndef R32                              /* a host test maps the registers to an array */
 #define R32(a) (*(volatile uint32_t *)(a))
 #define R16(a) (*(volatile uint16_t *)(a))
 #define R8(a)  (*(volatile uint8_t *)(a))
+#endif
 #define BIT_SET(a, m, v) (R32(a) = (R32(a) & ~(uint32_t)(m)) | (uint32_t)(v))
 
 #ifndef EM
@@ -79,7 +81,6 @@ extern volatile uint32_t gp5_link_t_in, gp5_link_t_out;   /* audio_link.c: its h
 #define RXBUF(n)  (0x73Eu + 0x104u * (n))
 
 #define TXPWR     19u                    /* 0 dBm */
-#define TRIM      0x18u                  /* crystal trim: the SDK's default (0x05..0x1D) */
 #define OUR_PPM   50u                    /* our sleep clock accuracy, as assumed for window widening */
 #define SLOT_MASK 0x07FFFFFFu
 #define REQ_DELAY  60u                   /* us from the request's end to the event-end interrupt reading the time (a guess;
@@ -91,6 +92,7 @@ static uint32_t req_wait_us;              /* us rx_service waited for a CONNECT_
 
 struct ble_state ble;
 struct ble_cfg ble_cfg = { 100, 0 };
+struct ble_crystal ble_crystal = { BLE_TRIM_DEFAULT, 0 };
 /* Debug builds (GP5_BT_TRACE): a trace, a per-channel tally and the last refused request, in .noinit RAM (kept across
  * a watchdog restart, not a power cut; the old place, 0x80006C00..0x80007400 in Bluetooth's memory view, is only
  * backed when 0x4003007C = 0x10, which stops the audio link). ble_start logs where it is.
@@ -150,7 +152,8 @@ static void system_on(void)              /* Bt_init's system writes (clocks, pow
     R32(0x40030078u) = 0x08;
     R32(0x40030074u) = EM_KB;
     R8(0x400300BCu) |= 0x03;
-    BIT_SET(0x40021070u, 0x3FFu, (TRIM & 0x1Fu) | ((TRIM & 0x1Fu) << 5));
+    BIT_SET(0x40021070u, 0x3FFu, (ble_crystal.trim & 0x1Fu) | (ble_crystal.trim & 0x1Fu) << 5);
+    if (ble_crystal.drive) BIT_SET(0x40021070u, 0x3C00u, (ble_crystal.drive & 0xFu) << 10);
     R16(0x400300B0u) = (uint16_t)((R16(0x400300B0u) & ~0x180u) | 0x100u);
 }
 
@@ -184,14 +187,15 @@ static int rf_setup(void)                /* rf_init: the cores' radio timing, th
     BIT_SET(BLE + 0x70, 1u << 20, 0);
     BIT_SET(BLE + 0x190, 1u << 15, 1u << 15); BIT_SET(BLE + 0x190, 0xFFu, 0x20u);
     BIT_SET(BT + 0x1E0, 1u << 15, 1u << 15);  BIT_SET(BT + 0x1E0, 0xFFu, 0x20u);
+    R32(MDM_B + 0x840) = 0x40B0;
     R32(MDM_B + 0x844) = 0x37;
     BIT_SET(MDM_C + 0x30, 0xFu, 0xAu);
     R32(MDM_B + 0x814) = 0x7854;
     r = radio_start();
     if (r) return r;
     BIT_SET(MDM_C + 0x1C, 0xFFu, 0x43u);
-    R32(MDM_C + 0x38) = 0x0F; R32(MDM_C + 0x3C) = 0x2A; R32(MDM_C + 0x40) = 0x41;
-    R32(MDM_C + 0x04) = 0x50C0;
+    R32(MDM_C + 0x38) = 0x0F; R32(MDM_C + 0x3C) = 0x2A; R32(MDM_C + 0x40) = 0x48;
+    R32(MDM_C + 0x04) = 0x1868; R32(MDM_C + 0x08) = 0x3949;     /* receiver gain control: signal level thresholds, scale */
     R32(0x400300C8u) |= 0x200u;
     R8(0x400300BCu) = (uint8_t)((R8(0x400300BCu) & ~3u) | 1u);
     R32(MDM_C + 0x20) = 0x550; R32(MDM_C + 0x24) = 0x12;

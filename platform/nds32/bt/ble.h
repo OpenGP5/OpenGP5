@@ -35,6 +35,25 @@ extern struct ble_state ble;
 struct ble_cfg { uint32_t win; int32_t offset; };   /* tuning, live: window after a sync (us), window start shift (us) */
 extern struct ble_cfg ble_cfg;
 
+/* The crystal's load trim (0x05..0x1D) and drive (0: leave as it is). The radio's frequency comes from this crystal.
+ * Set before ble_start. */
+struct ble_crystal { uint8_t trim, drive; };
+extern struct ble_crystal ble_crystal;
+#define BLE_TRIM_DEFAULT 0x16u
+#define BLE_TRIM_FLASH   0x1FF05Cu   /* flash: "MVBT", then the trim measured for this unit, if there is one */
+
+/* f: the 8 bytes at BLE_TRIM_FLASH; chip: the chip version (low half of 0x40030000).
+ * Returns 1 if the unit's own trim is used, 0 for the chip version's default. */
+static inline int ble_crystal_pick(struct ble_crystal *c, const uint8_t f[8], uint32_t chip)
+{
+    int old = (chip & 0xFFFFu) == 0xFFu;
+    c->trim = old ? 0x1Au : BLE_TRIM_DEFAULT;
+    c->drive = old ? 0xFu : 0u;
+    if (f[0] != 'M' || f[1] != 'V' || f[2] != 'B' || f[3] != 'T' || f[4] < 0x05u || f[4] > 0x1Du) return 0;
+    c->trim = f[4];
+    return 1;
+}
+
 /* addr: our static random address, least significant byte first (top two bits of addr[5] set);
  * adv: the advertising data (at most 31 bytes). Starts the radio and advertises (connectable); 0, or the radio's
  * failed step (negative). Everything after this runs in the Bluetooth interrupts (platform hooks gp5_bt_irq,

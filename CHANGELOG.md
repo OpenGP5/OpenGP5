@@ -11,6 +11,8 @@ Firmwares written for 1.0 build unchanged on every 1.x release.
   yet tested on an affected pedal. See
   [Known limits](https://opengp5.github.io/docs/platform/known-limits/#error-code-01).
 - The message for error code 01 no longer refers to the DSP updater fault.
+- Bluetooth: short range and lost replies. The receiver gain settings and the crystal trim changed. Not yet tested on a
+  pedal. Reported by Adjabadja.
 
 ## 1.2.0
 

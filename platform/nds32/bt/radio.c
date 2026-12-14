@@ -7,8 +7,10 @@
 #include <stdint.h>
 #include "radio.h"
 
+#ifndef R32                              /* a host test maps the registers to an array */
 #define R32(a) (*(volatile uint32_t *)(a))
 #define R16(a) (*(volatile uint16_t *)(a))
+#endif
 
 /* Radio registers: written at RF_BASE + 4 * n (16 bits). Registers 0x800..0x8FF are read through a window:
  * index to 0x4000A044, 1 to 0x4000A040, the value from 0x4000A048 (below 0x818) or 0x4000A04C. */
@@ -125,6 +127,7 @@ static void digital_outputs(void)
     R16(0x4000C880u) = 0x8888; R16(0x4000C884u) = 0x8888; R16(0x4000C888u) = 0x0088;
     rf_wr(0x32, 0x001B);
     R16(0x4000C898u) = 0x018C;
+    rf_set(0x32, 0x10); rf_clr(0x32, 0x08);
 }
 
 /* ---- Calibration (MxdRfInit with no saved values: DCOC, LO leakage, TX IQ imbalance, LO leakage again) ---- */
