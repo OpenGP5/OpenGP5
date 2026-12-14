@@ -33,10 +33,6 @@ spare time. To take something on, open an [issue](https://github.com/OpenGP5/Ope
 - A shared library of presets in Launchpad.
 - NAM Loader: the dry and the processed signal on separate sides of the stereo output.
 
-## Docs
-
-- An editing pass on the platform pages, so they read as plainly as the rest of the site.
-
 ## Not planned
 
 - A version for the GP-50. Forks are welcome.
