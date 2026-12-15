@@ -29,6 +29,7 @@ struct ble_state {
     uint8_t  last_reason;            /* why the last connection ended (0x08: supervision time-out) */
     uint32_t stalls;                 /* connections ended by the main loop's watchdog: their events had stopped */
     uint32_t adv_restarts;           /* advertising started again by the watchdog: its events had stopped */
+    uint32_t param_req, param_rej;   /* our requests for a shorter interval: sent / refused by the central */
 };
 extern struct ble_state ble;
 
