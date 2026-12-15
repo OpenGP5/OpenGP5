@@ -5,6 +5,12 @@ Firmwares written for 1.0 build unchanged on every 1.x release.
 
 ## Unreleased
 
+### Changed
+
+- Bluetooth: the pedal asks the central for a connection interval of 7.5 to 15 ms when it uses a longer one. Up to 6
+  packets are sent per connection event, up from 3. A reply is sent in the next connection event. Not yet tested on a
+  pedal.
+
 ### Fixed
 
 - Bluetooth: the connection ended when a channel or interval change fell in a skipped connection event. Not yet tested on

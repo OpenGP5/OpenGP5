@@ -73,9 +73,11 @@ extern volatile uint32_t gp5_link_t_in, gp5_link_t_out;   /* audio_link.c: its h
 #define TXD(n)    (0x22Au + 8u * (n))    /* TX descriptors: cntl (15 done, 14..0 next), header, data pointer, dle */
 #define TXD_SCAN  2u
 #define TXD_ADV   3u
-#define TXD_DATA  4u                     /* 4, 5, 6: data packets of the connection */
+#define TXD_DATA  4u                     /* 4..9: data packets of the connection (TXF); 10, 11: empty packets */
 #define TXBUF(n)  (0x39Au + 38u * (n))   /* small buffers of descriptors 0..3 */
-#define TXDBUF(n) (0x432u + 0x104u * (n))
+#define TXDBUF(n) (0x432u + 0x20u * (n)) /* data packets' buffers: 27 bytes used (no longer packets) */
+#define TXF       6u                     /* data packets in flight: up to 6 in one connection event */
+#define TXD_EMPTY (TXD_DATA + TXF)
 #define RXD(n)    (0x33Au + 12u * (n))   /* RX descriptors: cntl (15 done, next), status, header, chass, data pointer */
 #define RXN       8u
 #define RXBUF(n)  (0x73Eu + 0x104u * (n))
@@ -222,8 +224,8 @@ static void core_setup(void)             /* lld_init + em_buf_init */
     R32(BLE + 0xB0) = 0x16A; R32(BLE + 0xB4) = 0x17C; R32(BLE + 0x120) = 0x18E;
     R32(BLE + 0x2C) = RXD(0);
     for (n = 0; n < 4u; n++) { EM16(TXD(n) + 4) = (uint16_t)TXBUF(n); EM16(TXD(n) + 6) = 0; EM16(TXD(n)) = 0x8000; }
-    for (n = 0; n < 3u; n++) { EM16(TXD(TXD_DATA + n) + 4) = (uint16_t)TXDBUF(n); EM16(TXD(TXD_DATA + n)) = 0x8000; }
-    for (n = 7; n < 9u; n++) { EM16(TXD(n) + 4) = 0; EM16(TXD(n) + 6) = 0; EM16(TXD(n)) = 0x8000; }
+    for (n = 0; n < TXF; n++) { EM16(TXD(TXD_DATA + n) + 4) = (uint16_t)TXDBUF(n); EM16(TXD(TXD_DATA + n)) = 0x8000; }
+    for (n = TXD_EMPTY; n < TXD_EMPTY + 2u; n++) { EM16(TXD(n) + 4) = 0; EM16(TXD(n) + 6) = 0; EM16(TXD(n)) = 0x8000; }
     for (n = 0; n < RXN; n++) { EM16(RXD(n) + 8) = (uint16_t)RXBUF(n); EM16(RXD(n)) = (uint16_t)RXD((n + 1u) % RXN); }
     BIT_SET(BLE + 0xE0, 1u << 12, 0);
 }
@@ -319,6 +321,7 @@ static struct {
     uint16_t map_instant; uint8_t map_upd; uint8_t map[5];
     uint8_t rxi;                         /* next RX descriptor to look at */
     uint8_t version_sent;
+    uint8_t asked;                       /* connection parameter requests sent in this connection */
     uint8_t got_rx;                      /* a good packet arrived in this event */
     uint8_t ever_rx;                     /* ... in any event of this connection */
     uint32_t since_sync;                 /* events since the last sync */
@@ -484,7 +487,7 @@ static void conn_start(const uint8_t *p)
     cn.latency = (uint16_t)(p[24] | p[25] << 8);
     cn.timeout = (uint16_t)(p[26] | p[27] << 8);
     cn.ppm = (uint16_t)(sca_ppm[p[33] >> 5] + OUR_PPM);
-    cn.evt = 0; cn.since_rx = 0; cn.upd = 0; cn.map_upd = 0; cn.version_sent = 0; cn.ever_rx = 0;
+    cn.evt = 0; cn.since_rx = 0; cn.upd = 0; cn.map_upd = 0; cn.version_sent = 0; cn.ever_rx = 0; cn.asked = 0;
     cn.got_rx = 0;                                               /* (the last connection's last packet set it) */
     /* Timing base: the request has just ended (this runs in the event-end interrupt). The core doesn't latch the
      * request's sync in the advertising CS here (its sync fields stay 0), so the base is the BLE time counter now,
@@ -574,7 +577,7 @@ static void send(uint8_t llid, const uint8_t *d, uint8_t len)
     if (g) gp5_irq_global(1);
 }
 
-/* Up to TXF packets in flight, as a chain of TX descriptors (data: 4, 5, 6 with their buffers; empty: 7, 8): the core
+/* Up to TXF packets in flight, as a chain of TX descriptors (data: TXD_DATA.. with their buffers; empty: TXD_EMPTY, + 1): the core
  * sends them one after the other in an event (more data) and marks each done when the central acknowledged it.
  * Runs at an event's end, when the core is idle. The way MVsilicon's library does it (lld_pdu_tx_prog / _check):
  *  - done ones are taken off the front (and their next pointer cleared);
@@ -583,8 +586,6 @@ static void send(uint8_t llid, const uint8_t *d, uint8_t len)
  *    one (the core lets go of the chain after sending the last);
  *  - the CS's pointer is set to the first one not yet acknowledged, every time (pointing it at a new packet while
  *    an older one wasn't acknowledged skipped that one: 15d, the Mac couldn't connect). */
-#define TXF 3u
-#define TXD_EMPTY (TXD_DATA + TXF)       /* 7, 8 */
 static uint8_t lst[TXF + 2u], lst_n;     /* the chain, in order: descriptor numbers */
 static uint8_t data_busy, empty_busy;    /* bit per data slot / empty descriptor */
 
@@ -813,7 +814,9 @@ static void ble_watchdog(void)
     uint32_t now = gp5_ms(), on;
     /* the log: connections coming and going, and why they ended (0x13: the other side left, 0x08: it went silent,
      * 0x28: an interval change arrived after it was due, 0x3E: never established) */
-    if (ble.connects != log_c) { log_c = ble.connects; gp5_log("bluetooth: connected (interval %u x 1.25 ms)", (unsigned)(ble.interval / 2u)); }
+    static uint32_t log_u;
+    if (ble.connects != log_c) { log_c = ble.connects; log_u = ble.updates; gp5_log("bluetooth: connected (interval %u x 1.25 ms)", (unsigned)(ble.interval / 2u)); }
+    if (ble.updates != log_u) { log_u = ble.updates; gp5_log("bluetooth: interval %u x 1.25 ms", (unsigned)(ble.interval / 2u)); }
     if (ble.disconnects != log_d) {
         log_d = ble.disconnects;
         if (ble.last_reason == 0x3E || try_.evt <= 40u) {   /* failed, or ended soon after starting */
@@ -866,8 +869,30 @@ static void ble_watchdog(void)
     seen = ble.events; since = gp5_ms();
 }
 
+/* A central that keeps a long interval (Android: 30..50 ms) is asked for 7.5..15 ms: each request and reply waits for
+ * a connection event. Asked once notifications are on, again 5 s later if the interval is still long (Android lowers
+ * it after discovery), at most 3 times a connection. Main loop. */
+#define ASK_MIN   6u                     /* 7.5 ms, in 1.25 ms */
+#define ASK_MAX   12u                    /* 15 ms */
+#define ASK_EVERY 5000u                  /* ms */
+static void param_ask(uint32_t now)
+{
+    static uint32_t last, conn;
+    uint8_t r[12];
+    if (conn != ble.connects) { conn = ble.connects; last = now - ASK_EVERY; }
+    if (ble.state != BLE_CONNECTED || !ble.midi_notify || cn.upd || cn.asked >= 3u) return;
+    if (cn.interval <= 2u * ASK_MAX || now - last < ASK_EVERY) return;
+    last = now; cn.asked++; ble.param_req++;
+    r[0] = 0x12; r[1] = cn.asked; r[2] = 8; r[3] = 0;          /* connection parameter update request, identifier */
+    r[4] = ASK_MIN; r[5] = 0; r[6] = ASK_MAX; r[7] = 0;         /* interval min, max */
+    r[8] = 0; r[9] = 0;                                         /* latency */
+    r[10] = (uint8_t)cn.timeout; r[11] = (uint8_t)(cn.timeout >> 8);   /* the supervision time-out as it is */
+    l2cap_send(5, r, 12);
+}
+
 unsigned gp5_midi_port_read(uint8_t *ev, unsigned max)  /* the main loop takes the waiting events */
 {
+    param_ask(gp5_ms());
     ble_watchdog();
     unsigned k = 0, g = gp5_irq_global_state();
     gp5_irq_global(0);
@@ -1044,6 +1069,7 @@ static void l2cap(const uint8_t *p, unsigned len)
     if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */
     if (cid == 4) att(p + 4, plen);
     else if (cid == 6 && plen && p[4] == 0x01) { r[0] = 0x05; r[1] = 0x05; l2cap_send(6, r, 2); }   /* pairing: not supported */
+    else if (cid == 5 && plen >= 6u && p[4] == 0x13) { if (p[8]) ble.param_rej++; }   /* our request: 1 = refused */
     else if (cid == 5 && plen >= 4u && p[4] != 0x01 && p[4] != 0x13 && p[4] != 0x15) {
         r[0] = 0x01; r[1] = p[5]; r[2] = 2; r[3] = 0; r[4] = 0; r[5] = 0;                         /* command reject */
         l2cap_send(5, r, 6);
@@ -1162,6 +1188,8 @@ void gp5_bt_irq(void)                   /* BT core: the fine timer, a few slots 
         if (ble.state == BLE_CONNECTED) conn_after_event(0); else adv_schedule(slot_now());
         return;
     }
+    /* the core is idle until this event: what the main loop queued since the last event's end goes in this one */
+    if (ble.state == BLE_CONNECTED && ev.cs == CS_CONN) tx_service();
     arm_now();
 }
 

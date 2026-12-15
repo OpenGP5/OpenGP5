@@ -21,6 +21,7 @@ run "parameters and presets"          platform/nds32/test/params_test.sh
 run "UI kit"                          platform/nds32/test/ui_test.sh
 run "USB audio (clocks, resampler)"   platform/nds32/test/usb_audio_test.sh
 run "Bluetooth radio set-up"          sh -c "cc -std=gnu99 -w -I platform/nds32/test/usb_include -I platform/nds32 platform/nds32/test/bt_radio_test.c -o $T/btradio && $T/btradio"
+run "Bluetooth sending"                sh -c "cc -std=gnu99 -w -I platform/nds32/test/usb_include -I platform/nds32 platform/nds32/test/bt_speed_test.c -o $T/btspeed && $T/btspeed"
 run "manifest"                        python3 tools/test_manifest.py
 run "Bluetooth updates (late events)" sh -c "cc -std=gnu99 -w -I platform/nds32/test/usb_include -I platform/nds32 platform/nds32/test/bt_instant_test.c -o $T/btinst && $T/btinst"
 run "stack checks (both processors)"  python3 tools/test_stack_check.py
