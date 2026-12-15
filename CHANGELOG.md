@@ -7,6 +7,8 @@ Firmwares written for 1.0 build unchanged on every 1.x release.
 
 ### Fixed
 
+- Bluetooth: the connection ended when a channel or interval change fell in a skipped connection event. Not yet tested on
+  a pedal.
 - `gp5tool.py` and the web flasher send a version check before an update, for pedals that fail with error code 01. Not
   yet tested on an affected pedal. See
   [Known limits](https://opengp5.github.io/docs/platform/known-limits/#error-code-01).

@@ -396,19 +396,47 @@ static void skip_channel(void)           /* an event that didn't run: the core d
     EM16(CS_CONN + C_HOP) = (uint16_t)((h & ~0x3Fu) | ch);
 }
 
+/* Moves on to event cn.evt, gap events after the one cn.base and cn.fine stand for, and places its window; returns its
+ * start. A channel map or connection update whose instant is this event takes effect here. No pending instant may lie
+ * inside the gap: conn_schedule stops at each one. */
+static uint32_t conn_advance(uint32_t gap)
+{
+    uint32_t n = gap * cn.interval, since = (cn.since_sync + 1u) * cn.interval, w;
+    if (cn.map_upd && (int16_t)(cn.evt - cn.map_instant) >= 0) { set_map(cn.map); cn.map_upd = 0; }
+    if (cn.upd && cn.evt == cn.upd_instant) {                   /* connection update: a new transmit window */
+        /* the new transmit window starts at the instant's old anchor + the offset (no extra 1.25 ms here, unlike after
+         * CONNECT_IND: lld_evt_restart's winsize + 2 x winoffset + interval); n is to the window's middle */
+        w = cn.upd_winsize + 2u * cn.upd_winoffset;
+        n += w; since += w;
+        cn.tw_us = first_window_us(cn.upd_winsize, cn.upd_interval);   /* (slots already) */
+        cn.interval = cn.upd_interval; cn.latency = cn.upd_latency; cn.timeout = cn.upd_timeout; cn.upd = 0;
+        ble.interval = cn.interval; ble.updates++;
+    }
+    window(cn.tw_us, since);
+    return next_window(n);
+}
+
+/* events from cn.evt to a pending instant, or k if there is none within k events */
+static uint32_t to_instant(uint32_t k)
+{
+    uint16_t m = (uint16_t)(cn.map_instant - cn.evt), u = (uint16_t)(cn.upd_instant - cn.evt);
+    if (cn.map_upd && m && m < k) k = m;
+    if (cn.upd && u && u < k) k = u;
+    return k;
+}
+
 static void conn_schedule(uint32_t start)
 {
-    int32_t d = slot_diff(start, slot_now());
-    if (d > 4096) { tr(0x63, (uint32_t)d); conn_end(0x3E); return; }   /* a computation gone wrong */
-    if (d < 3) {                                                /* passed (or nearly): skip to the next one ahead */
-        uint32_t k = (uint32_t)(3 - d + (int32_t)cn.interval - 1) / cn.interval, j;
+    int32_t d;
+    while ((d = slot_diff(start, slot_now())) < 3) {            /* passed (or nearly): skip to the next one ahead */
+        uint32_t k = to_instant((uint32_t)(3 - d + (int32_t)cn.interval - 1) / cn.interval), j;
         tr(0x64, ((uint32_t)d & 0xFFFFu) | k << 16);
         for (j = 0; j < k; j++) { skip_channel(); cn.unmapped = (uint8_t)((cn.unmapped + cn.hop) % 37u); }
         cn.evt = (uint16_t)(cn.evt + k); cn.since_rx += k; ble.late += k;
         cn.since_sync += k;
-        window(cn.tw_us, (cn.since_sync + 1u) * cn.interval);
-        start = next_window(k * cn.interval);
+        start = conn_advance(k);
     }
+    if (d > 4096) { tr(0x63, (uint32_t)d); conn_end(0x3E); return; }   /* a computation gone wrong */
     EM16(CS_CONN + C_EVTCNT) = cn.evt;
     if (schedule(start, CS_CONN)) { tr(0x65, slot_diff(start, slot_now()) & 0xFFFFFFu); conn_end(0x3E); }
 }
@@ -784,7 +812,7 @@ static void ble_watchdog(void)
     static uint32_t seen, since, log_c, log_d, log_a;
     uint32_t now = gp5_ms(), on;
     /* the log: connections coming and going, and why they ended (0x13: the other side left, 0x08: it went silent,
-     * 0x3E: never established) */
+     * 0x28: an interval change arrived after it was due, 0x3E: never established) */
     if (ble.connects != log_c) { log_c = ble.connects; gp5_log("bluetooth: connected (interval %u x 1.25 ms)", (unsigned)(ble.interval / 2u)); }
     if (ble.disconnects != log_d) {
         log_d = ble.disconnects;
@@ -1071,7 +1099,6 @@ static void rx_service(void)            /* every received packet since the last 
 
 static void conn_after_event(int ran)
 {
-    uint32_t n, start;
     tr(0x70 | (ran != 0), EM16(CS_CONN + C_FSYNC)); tr(0x72, EM16(CS_CONN + C_SYNC0)); tr(0x73, EM16(CS_CONN + C_RXWIN));
     if (cn.evt < 6u) {                           /* the log's record of a connection's first events (ble_watchdog) */
         try_.ch[cn.evt] = (uint8_t)(EM16(CS_CONN + C_HOP) & 0x3Fu);
@@ -1103,21 +1130,8 @@ static void conn_after_event(int ran)
     cn.evt++;
     if (!cn.ever_rx && cn.evt >= 6u) { conn_end(0x3E); return; }   /* no packet at all in the first 6 events: not established */
     if ((uint32_t)cn.since_rx * cn.interval * 625u >= (uint32_t)cn.timeout * 10000u) { conn_end(0x08); return; }
-    if (cn.map_upd && cn.evt == cn.map_instant) { set_map(cn.map); cn.map_upd = 0; }
-    if (cn.upd && cn.evt == cn.upd_instant) {                   /* connection update: a new transmit window */
-        /* the new transmit window starts at the instant's old anchor + the offset (no extra 1.25 ms here, unlike after
-         * CONNECT_IND: lld_evt_restart's winsize + 2 x winoffset + interval); n is to the window's middle */
-        n = cn.interval + cn.upd_winsize + 2u * cn.upd_winoffset;
-        cn.interval = cn.upd_interval; cn.latency = cn.upd_latency; cn.timeout = cn.upd_timeout; cn.upd = 0;
-        ble.interval = cn.interval; ble.updates++;
-        cn.tw_us = first_window_us(cn.upd_winsize, cn.upd_interval);   /* (slots already) */
-        window(cn.tw_us, cn.since_sync * cn.interval + n);
-    } else {
-        n = cn.interval;
-        window(cn.tw_us, (cn.since_sync + 1u) * n);
-    }
-    start = next_window(n);
-    conn_schedule(start);
+    if (cn.upd && (int16_t)(cn.evt - cn.upd_instant) > 0) { conn_end(0x28); return; }   /* received after its instant */
+    conn_schedule(conn_advance(1u));
 }
 
 void gp5_ble_irq(void)                  /* BLE core: event end (bit 3), receive (bit 1), error (bit 5) */

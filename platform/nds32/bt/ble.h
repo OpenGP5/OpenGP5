@@ -26,7 +26,7 @@ struct ble_state {
     int32_t  delta_sum; uint32_t delta_n;   /* synced packets' offset from the predicted anchor: sum, count */
     uint32_t synced, unsynced, rx_none, missed_evt;
     uint32_t sysex_rx, sysex_tx, port_drop;   /* SysEx messages in / out over the platform's second port */       /* connection events with a re-sync / with packets but a sync error */                /* connection requests we couldn't follow */
-    uint8_t  last_reason;            /* why the last connection ended (0x08: supervision time-out) */
+    uint8_t  last_reason;            /* why the last connection ended (0x08: supervision time-out, 0x28: instant passed) */
     uint32_t stalls;                 /* connections ended by the main loop's watchdog: their events had stopped */
     uint32_t adv_restarts;           /* advertising started again by the watchdog: its events had stopped */
 };
