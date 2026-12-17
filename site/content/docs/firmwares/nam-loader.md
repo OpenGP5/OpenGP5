@@ -10,29 +10,32 @@ It uses their A2-Lite model; older A1 captures do not work.
 
 It holds **30 captures**, **12 cabinet impulse responses (cab IRs)** and **8 presets**. An IR adds a speaker
 cabinet's sound. A preset is a capture or none, an IR or none, and its own levels, noise gate and 3-band EQ.
-NAM Loader also has a **tuner**. This page describes version 1.6; earlier versions kept the IR, gate and EQ with each
-capture.
+NAM Loader also has a **tuner**. This page describes version 1.7. Versions 1.5 and earlier kept the IR, gate and EQ with
+each capture.
 
 [Source and releases on GitHub](https://github.com/OpenGP5/NAM-Loader)
 
 ## Controls
 
-The screen has three pages for the preset playing. **NAM** shows its capture, **CAB** its IR and **PRESET** the
-preset. Three dots in the header mark the current page.
+The screen has four tabs: **PRESET**, **NAM**, **IR** and **TONE**. The active tab has a yellow background, and its
+page is shown below it.
+
+- **PRESET** shows the preset's name, and the capture and the IR below it. The text is grey when the preset is off.
+- **NAM** and **IR** show the capture list and the IR list, with the one in use marked.
+- **TONE** shows the preset's input level, gate, bass, mid, treble and output level as knobs and a fader.
 
 | Control | Action |
 |---|---|
-| **Turn PARA** | Switch NAM / CAB / PRESET pages; in a list, move the highlight |
-| **Press PARA** | Open the capture list on NAM, the IR list on CAB (both with NONE) or the 8 presets on PRESET; press again to choose the highlighted item |
-| **Hold PARA for 0.6 s** | Open or close TONE to edit the preset's levels, gate and EQ; in the preset list, turn the highlighted preset on or off |
+| **Turn PARA** | On the tabs: select a tab. In a list: select a row. In TONE: select a setting, or change its value |
+| **Press PARA** | On PRESET, NAM or IR: open the list. In a list: choose the item and return to the tabs. On TONE: open the settings |
+| **Hold PARA** | In the preset list: turn the highlighted preset on or off |
 | **Tap the foot switch** | Play the next preset that is on |
-| **Hold the foot switch for 0.5 s** | Bypass, with the tuner on the screen; press the foot switch or PARA to end it |
-| **Turn PARA in the tuner** | Right: hear your guitar (THRU). Left: muted (MUTE) |
+| **Hold the foot switch for 0.5 s** | Bypass, with the tuner on the screen. Press the foot switch or PARA to end it |
+| **Turn PARA in the tuner** | Right: guitar audible (THRU). Left: muted (MUTE) |
 | **Turn the volume knob** | Set the output level |
 
-The sound keeps playing while you browse. The list closes after five seconds with no knob movement.
-The screen shows the capture or IR name, the slot number and the input level. The volume knob shows its own position.
-Long names scroll. The pedal recalls the last preset at power-on.
+The sound keeps playing while a list is open. A list closes after five seconds without input. Long names scroll. The
+pedal restores the last preset at power-on.
 
 ### Presets
 
@@ -44,8 +47,8 @@ Presets are called Preset 1 to Preset 8 until you rename them in Launchpad.
 
 Presets are **on** or **off**. A tap of the foot switch plays the next preset that is on. All presets start off.
 Choosing a capture or an IR for a preset turns it on. To turn one on or off yourself, open the PRESET list, turn to
-it and hold PARA, or use **Enable preset** on [Launchpad's Tones page](../../launchpad/tones/). `P3 off` in the header
-means P3 is not in the foot switch's round.
+it and hold PARA, or use **Enable preset** on [Launchpad's Tones page](../../launchpad/tones/). The PRESET page shows the
+name of a preset that is off in grey.
 
 A preset with **no capture** sends your guitar straight through its gate, IR, EQ and levels. Use one as a tuner and
 gate preset, or with only an IR when your amp sound comes from elsewhere in your chain.
@@ -60,10 +63,10 @@ right to hear your guitar again (THRU). The pedal remembers your choice; Launchp
 
 ### Set the levels, gate and EQ
 
-1. Hold PARA for 0.6 seconds to open **TONE**.
-2. Turn PARA to select **INPUT**, **GATE**, **BASS**, **MID**, **TREBLE** or **OUTPUT**.
-3. Press PARA, then turn it to change the value. Press again to select another row.
-4. Hold PARA to leave TONE, or wait ten seconds without using the control.
+1. Turn PARA to the **TONE** tab and press it.
+2. Turn PARA to select **INPUT**, **GATE**, **BASS**, **MID**, **TREBLE** or **OUT**.
+3. Press PARA, then turn it to change the value. Press again to select another setting.
+4. Select **BACK** and press PARA to return to the tabs. TONE also closes after ten seconds without input.
 
 The pedal saves changes about two seconds after the last edit. Keep it powered until then.
 
@@ -117,6 +120,7 @@ again.
 
 | Version | Changes |
 |---|---|
+| 1.7.0 | Four tabs: PRESET, NAM, IR (formerly CAB) and TONE. TONE opens with a press of PARA on its tab. PRESET page shows the preset's name, capture and IR. TONE page with knobs and a fader. Tabs and TONE page contributed by scottvincent |
 | 1.6.0 | The sound is always a preset and changes save into it; presets are on or off; a preset can have no capture; IRs belong to presets; bypass has its own gate, EQ and levels; turn PARA in the tuner to mute; presets named Preset 1 to 8; no volume on the screen; steadier DSP timing, also while VOL turns; no built-in demo capture |
 | 1.5.0 | On OpenGP5 1.1: 8 presets; tap the foot switch for the next one, hold it to bypass with the tuner shown |
 | 1.4.0 | USB audio; an input and an output level for each capture; IRs as loud as captures without one |

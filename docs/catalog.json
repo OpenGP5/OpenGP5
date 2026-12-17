@@ -25,7 +25,7 @@
    "name": "NAM Loader",
    "author": "OpenGP5",
    "repo": "https://github.com/OpenGP5/NAM-Loader",
-   "description": "Plays NAM A2 captures at 48 kHz with an input and output level, a noise gate and EQ each, and any of 12 cab IRs; USB audio. 30 slots, filled from Launchpad.",
+   "description": "Plays NAM A2 captures at 48 kHz. 8 presets, each a capture, a cab IR, a noise gate, EQ and levels. 30 capture slots and 12 IRs, filled from Launchpad. USB audio.",
    "licence": "MIT",
    "releases": [
     {
@@ -34,6 +34,13 @@
      "url": "https://github.com/OpenGP5/NAM-Loader/releases/download/v1.4.0/GP-5_nam-loader.bin",
      "sha256": "7e9099c008e69680d42acbdf02067235362375880d82db95df67e11d9f85db60",
      "size": 146576
+    },
+    {
+     "version": "1.7.0",
+     "platform": "1.2",
+     "url": "https://github.com/OpenGP5/NAM-Loader/releases/download/v1.7.0/GP-5_nam-loader.bin",
+     "sha256": "f1d18416a3d7698652d9147abd3d415dff7a2e98dc42ac0061aff6af8f2ac093",
+     "size": 183624
     }
    ],
    "official": true
