@@ -5,6 +5,10 @@ Firmwares written for 1.0 build unchanged on every 1.x release.
 
 ## Unreleased
 
+### Added
+
+- `j7_nudge.py --adapter rp2040`: J7 recovery with a Raspberry Pi Pico running debugprobe. Not yet tested on a pedal.
+
 ### Changed
 
 - Bluetooth: the pedal asks the central for a connection interval of 7.5 to 15 ms when it uses a longer one. Up to 6

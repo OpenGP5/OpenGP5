@@ -30,6 +30,8 @@ Needs OpenOCD (0.11 or newer) and one of these wired to J7 (--openocd PATH if `o
   --adapter esp-prog  an ESP-Prog (FT2232H), the same pins
   --adapter st-link   an ST-Link V2 (clones work too): SWCLK -> pin 3, SWDIO -> pin 4 (no resistor), GND -> pin 1
                       (added by Gittalax, OpenGP5 #15)
+  --adapter rp2040    a Raspberry Pi Pico running Raspberry Pi's debugprobe firmware: GP2 -> pin 3 (SWCLK),
+                      GP3 -> pin 4 (SWDIO, no resistor), GND -> pin 1. Not yet tested on a pedal
 
 Nothing from Valeton's firmware is in this file: the table is read from the pedal and compared with a SHA-256.
 """
@@ -71,16 +73,33 @@ target create gp5.cpu cortex_m -dap gp5.dap
 init
 """
 
+# A Raspberry Pi Pico with the debugprobe firmware (CMSIS-DAP). OpenOCD finds it by its USB name.
+OPENOCD_CFG_CMSIS_DAP = """
+gdb_port disabled
+telnet_port disabled
+tcl_port {port}
+adapter driver cmsis-dap
+transport select swd
+adapter speed 100
+swd newdap gp5 cpu -expected-id 0x00000000
+dap create gp5.dap -chain-position gp5.cpu
+target create gp5.cpu cortex_m -dap gp5.dap
+init
+"""
+
 ADAPTERS = {"ft232h": "0x0403 0x6014", "esp-prog": "0x0403 0x6010",   # FTDI USB ids; the same pins (AD0..AD2)
-            "st-link": None}                                          # (its ids are in OPENOCD_CFG_STLINK)
+            "st-link": None,                                          # (its ids are in OPENOCD_CFG_STLINK)
+            "rp2040": None}                                           # (found by name: OPENOCD_CFG_CMSIS_DAP)
 WIRING = {"ft232h": "pin 3 to AD0, pin 4 to AD1 through the resistor and to AD2, pin 1 to GND",
           "esp-prog": "pin 3 to AD0, pin 4 to AD1 through the resistor and to AD2, pin 1 to GND",
-          "st-link": "pin 3 to SWCLK, pin 4 to SWDIO, pin 1 to GND"}
+          "st-link": "pin 3 to SWCLK, pin 4 to SWDIO, pin 1 to GND",
+          "rp2040": "pin 3 to GP2, pin 4 to GP3, pin 1 to GND"}
 
 
 def openocd_cfg(adapter, port):
     """OpenOCD's setup for an adapter."""
     if adapter == "st-link": return OPENOCD_CFG_STLINK.format(port=port)
+    if adapter == "rp2040": return OPENOCD_CFG_CMSIS_DAP.format(port=port)
     return OPENOCD_CFG.format(port=port, vid_pid=ADAPTERS[adapter])
 
 
@@ -93,6 +112,7 @@ def explain_failure(out, adapter="ft232h"):
                 "Unplug the pedal, plug it in again and run `check` within a second or two; if it still fails, "
                 "report it (docs/platform/j7-recovery.md, Troubleshooting) with this output.")
     driver = ("on Windows an ST-Link uses ST's own ST-Link driver" if adapter == "st-link"
+              else "the board must run Raspberry Pi's debugprobe firmware" if adapter == "rp2040"
               else "on Windows the adapter needs the WinUSB driver (Zadig)")
     return (f"OpenOCD couldn't reach the debug port. Check the wiring ({WIRING[adapter]}), that the adapter is "
             f"plugged in, and (Linux) the USB permissions; {driver}.")

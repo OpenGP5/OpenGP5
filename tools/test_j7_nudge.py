@@ -144,6 +144,14 @@ class Test(unittest.TestCase):
         msg = j.explain_failure("Error: open failed", "st-link")
         self.assertIn("SWCLK", msg); self.assertNotIn("AD0", msg)
 
+    def test_rp2040(self):
+        cfg = j.openocd_cfg("rp2040", 6677)
+        self.assertIn("adapter driver cmsis-dap", cfg); self.assertIn("transport select swd", cfg)
+        self.assertIn("tcl_port 6677", cfg); self.assertNotIn("{", cfg)
+        msg = j.explain_failure("Error: unable to find a matching CMSIS-DAP device", "rp2040")
+        self.assertIn("GP2", msg); self.assertIn("debugprobe", msg); self.assertNotIn("Zadig", msg)
+        self.assertEqual(set(j.WIRING), set(j.ADAPTERS))
+
     def test_openocd_stops_answering(self):            # Guibbson, OpenGP5 #17: its own output is shown
         import socket, tempfile
         class Sock:

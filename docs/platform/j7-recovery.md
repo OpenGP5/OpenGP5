@@ -53,7 +53,9 @@ Then unplug the pedal and plug it in again without holding any buttons. It start
   - an **FT232H** board (the common "CJMCU-232H" or Adafruit FT232H breakout), with a **470 Ω resistor** (anything
     from about 200 to 500 Ω). An ESP-Prog (FT2232H) also works, with `--adapter esp-prog`;
   - an **ST-Link V2**, the small USB stick sold for STM32 boards (clones work too), with `--adapter st-link`. It needs
-    no resistor. Added and tried on a pedal by Gittalax.
+    no resistor. Added and tried on a pedal by Gittalax;
+  - a **Raspberry Pi Pico** (RP2040) running Raspberry Pi's debugprobe firmware, with `--adapter rp2040`. It needs no
+    resistor. Not yet tested on a pedal.
 - Three short wires. Soldering them to J7 is the most reliable; small test clips or header pins pressed into the
   holes can work.
 - A computer with **Python 3.9 or later** and **OpenGP5's tools** (the `tools` folder from the OpenGP5 download:
@@ -65,7 +67,7 @@ Then unplug the pedal and plug it in again without holding any buttons. It start
   - Linux: `sudo apt install openocd` (or your distribution's package)
   - Windows: OpenOCD from the xPack project (`xpack-openocd`). For an FT232H, once, the **WinUSB** driver with
     [Zadig](https://zadig.akeo.ie/) (pick the FT232H's "Interface 0", WinUSB, "Replace driver"). An ST-Link uses ST's
-    own ST-Link driver.
+    own ST-Link driver. A Pico with debugprobe needs no driver.
 
 ## Wiring
 
@@ -74,13 +76,13 @@ triangle.
 
 ![J7 beside the JAT chip: from the triangle, GND, RST, SWCLK, SWDIO, SWO](../assets/j7-pinout.webp)
 
-| J7 pin | Signal | FT232H | ST-Link V2 |
-|---|---|---|---|
-| 1 (triangle) | GND | GND | GND |
-| 2 | RST | not connected | not connected |
-| 3 | SWCLK | AD0 | SWCLK |
-| 4 | SWDIO | AD1 through the 470 Ω resistor, and AD2 directly | SWDIO (no resistor) |
-| 5 | SWO | not connected | not connected |
+| J7 pin | Signal | FT232H | ST-Link V2 | Raspberry Pi Pico |
+|---|---|---|---|---|
+| 1 (triangle) | GND | GND | GND | GND (board pin 3) |
+| 2 | RST | not connected | not connected | not connected |
+| 3 | SWCLK | AD0 | SWCLK | GP2 (board pin 4) |
+| 4 | SWDIO | AD1 through the 470 Ω resistor, and AD2 directly | SWDIO (no resistor) | GP3 (board pin 5, no resistor) |
+| 5 | SWO | not connected | not connected | not connected |
 
 Put the resistor between AD1 and pin 4, and run AD2 straight to pin 4. AD1 sends data and AD2 reads it; the resistor
 keeps the two from fighting when the pedal answers. Some FT232H boards label the pins D0, D1, D2 instead of AD0, AD1,
@@ -88,6 +90,16 @@ AD2. On an ESP-Prog the same pins are TCK (AD0), TDI (AD1) and TDO (AD2).
 
 An ST-Link drives SWDIO both ways itself, so it needs no resistor. Leave its 3.3 V pin unconnected: the pedal powers
 itself. With an ST-Link, add `--adapter st-link` to every `j7_nudge.py` command below (`save`, `check`, `nudge`).
+
+To prepare a Pico:
+
+1. Download `debugprobe_on_pico.uf2` from the
+   [debugprobe releases](https://github.com/raspberrypi/debugprobe/releases/latest).
+2. Hold the Pico's **BOOTSEL** button while plugging it in. It appears as a USB drive.
+3. Copy the file to that drive. The Pico restarts as a debug adapter.
+
+Leave the Pico's 3V3, VBUS and VSYS pins unconnected. Add `--adapter rp2040` to every `j7_nudge.py` command below.
+Disconnect any other CMSIS-DAP adapter from the computer. Other RP2040 boards can use different pins.
 
 Plug the pedal and the adapter into the same computer so they share a ground. The pedal can be powered from its USB
 cable as usual.
@@ -173,7 +185,7 @@ Run `gp5tool.py tickfix` to check the fix's state. Other flash faults still need
   `hla` driver, so this needs a change to its OpenOCD setup for now.
 - **OpenOCD can't connect** ("Error connecting DP", no DAP info): check the three wires first. If they're right,
   unplug both devices before checking the SWCLK and SWDIO connections against the pin table. On Linux, OpenOCD may need permission for USB devices (run it
-  once with `sudo`, or add a udev rule for `0403:6014`, or `0483:3748` for an ST-Link). On Windows, the FT232H needs
+  once with `sudo`, or add a udev rule for `0403:6014`, `0483:3748` for an ST-Link, or `2e8a:000c` for a Pico). On Windows, the FT232H needs
   the WinUSB driver (Zadig); an ST-Link needs ST's ST-Link driver.
 - **`check` says the debug port answered but the DSP didn't power up its debug side**: the wiring works (the port's ID
   was read), but the debug side didn't start, most likely because the DSP itself isn't running. Unplug the pedal, plug it in again, and run
