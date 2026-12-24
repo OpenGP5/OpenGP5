@@ -17,6 +17,7 @@ run "tuner (pitch, 44.1 kHz)"        sh -c "$CC -I platform/nds32/test/include -
 run "tuner (pitch, 48 kHz)"          sh -c "$CC -DGP5_SAMPLE_RATE=48000u -I platform/nds32/test/include -I platform/nds32 -I platform/dsp -DGP5_TUNER platform/nds32/test/tuner_test.c -lm -o $T/tuner48 && $T/tuner48"
 run "log"                             sh -c "$CC -I platform/nds32/test/include -I platform/nds32 -I platform/dsp platform/nds32/test/log_test.c -o $T/log && $T/log"
 run "printf (gp5_fmt)"                sh -c "$CC -I platform/dsp platform/dsp/test/fmt_test.c -o $T/fmt && $T/fmt"
+run "upload reassembly bound"         sh -c "$CC -I platform/dsp platform/dsp/test/upload_guard_test.c -o $T/ug && $T/ug"
 run "parameters and presets"          platform/nds32/test/params_test.sh
 run "UI kit"                          platform/nds32/test/ui_test.sh
 run "USB audio (clocks, resampler)"   platform/nds32/test/usb_audio_test.sh
