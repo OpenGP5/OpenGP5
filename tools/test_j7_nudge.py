@@ -166,6 +166,23 @@ class Test(unittest.TestCase):
         with self.assertRaises(j.Problem): o.cmd("resume")         # (no more 10 s waits once it hung)
         o.log.close(); os.unlink(o.log.name)
 
+    def test_save_recognises_variant_b(self):          # piouc, OpenGP5 #28: save points variant B at its own recovery
+        btable = [0x20003300] + [0x20000015 + 2 * i for i in range(1, 128)]   # a different table from variant A
+        for i, w in enumerate(btable): self.dsp.mem[4 * i] = w
+        kept = j.TABLE_SHA_B
+        j.TABLE_SHA_B = hashlib.sha256(struct.pack("<64I", *btable[:64])).hexdigest()
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "table.bin")
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out): rc = j.cmd_save(self.dsp, path)
+                self.assertEqual(rc, 3)                 # not 0 (saved) and not an error
+                self.assertIn("variant B", out.getvalue())
+                self.assertIn("tools/j7-variant-b/", out.getvalue())
+                self.assertFalse(os.path.exists(path))  # a variant-B table is never saved as variant A's
+        finally:
+            j.TABLE_SHA_B = kept
+
     def test_no_valeton_bytes(self):
         src = open(j.__file__).read()
         self.assertNotIn("0xdb9", src.lower())         # the table is read from the pedal, never written here

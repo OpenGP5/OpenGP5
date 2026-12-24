@@ -223,6 +223,28 @@ try again first.
   affected pedals have different residents, each needs checking. `j7_nudge.py check` compares the resident's vector
   table with the known one over J7, read-only.
 
+## A second variant (variant B)
+
+> [!WARNING]
+> Variant B's recovery (`tools/j7-variant-b/`) is **not verified by the project** and carries a **genuine risk of
+> permanently bricking the pedal**. Its permanent fix rewrites the DSP updater's own flash, and a failed write there
+> has no USB way back. Only attempt it with J7 wired as a recovery net, accepting that the pedal could be bricked
+> beyond recovery.
+
+A second updater variant was reported in #28 (piouc). In update mode it faults at the first tick instead of
+waiting, so the variant-A tools above do not fix it. Its vector table has a different fingerprint, which
+`j7_nudge.py save` recognises and reports.
+
+Clearing bits cannot fix variant B: none of the values reachable from the faulting vector reaches the RAM tick
+routine with the damaged reads, and the updater has no spare erased space. So variant B's permanent fix erases and
+rewrites the first sector of the updater, changing one word so update mode runs without J7. This is the one case
+that writes the resident, and it has no USB way back if a write fails, so wire J7 as a recovery net throughout.
+
+The recovery is in `tools/j7-variant-b/` (`memdump`, `nudge_b`, `sector_rewrite`), contributed by piouc and tested
+on one variant-B pedal. The project has not verified it: no variant-B unit is available here. It is a reference
+procedure pending a bench test, not a finished tool. Each script checks the resident's SHA-256 fingerprints and
+refuses, changing nothing, if they do not match; none holds Valeton code or data.
+
 ## Caveats
 
 - The read-fault model comes from one pedal. If other pedals lose other bits, the patch may not be enough. A second
@@ -239,7 +261,8 @@ try again first.
 - **No Valeton code or data in the repository**: no disassembly listings, dumps or copied bytes. Work from your
   own copy of Valeton's firmware file (V1.0.6 from Valeton's site) and describe findings in your own words, with
   addresses.
-- **Nothing that writes the resident** (`0x0`–`0x3FFF`) goes on a pedal except the four-byte bit-clear above.
-  A broken resident takes away the DSP's update path.
+- **Nothing that writes the resident** (`0x0`–`0x3FFF`) goes on a pedal except the four-byte bit-clear above, and
+  variant B's sector rewrite, which has no bit-clear fix (see the variant B section). A broken resident takes away
+  the DSP's update path, so a resident write needs J7 wired as a recovery net.
 - Read-only experiments first. Anything that writes needs a tested way back.
 - Share findings in an issue or pull request. Contributors are credited by their GitHub handle.

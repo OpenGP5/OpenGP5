@@ -127,8 +127,13 @@ TICK_PTR = 0x2000088C                     # the wait's pointer to the counter (i
 HELPER = 0x20000862                       # the updater's own 'count one tick' routine in RAM (Thumb entry +1)
 TABLE_COPY = 0x20007000                   # spare RAM for the vector table (512 bytes)
 VTOR, DHCSR = 0xE000ED08, 0xE000EDF0
-TABLE_SHA = "dd88664ad865c2ac171a4ac26bfc939427a0abae1252e21554e9d4244cf02a4f"   # words 0..63 of the table
+TABLE_SHA = "dd88664ad865c2ac171a4ac26bfc939427a0abae1252e21554e9d4244cf02a4f"   # variant A: words 0..63 of the table
 HELPER_SHA = "00f14affeefab4bd711ef83de8b2ab030ab97e98f7d8b1c80b68bf6a4e264265"  # the routine's 10 bytes
+# A second DSP-updater variant (variant B) was reported in #28. It HardFaults at the first tick instead of waiting,
+# and its permanent fix needs a flash-sector rewrite, not the tick patch, so j7_nudge does not fix it. Recovery for
+# variant B is in tools/j7-variant-b/ (contributed by piouc; not verified by the project yet, and it rewrites a sector
+# of the updater's flash, so J7 must be wired as a recovery net). save recognises variant B and points there.
+TABLE_SHA_B = "85fbe919137c41f0781c1a2d6afdc1e6d46ad29df3b714400d026b8c483abe44"  # variant B: words 0..63 of the table
 SYSTICK = 15                              # the timer's entry in the table
 TABLE_WORDS = 128
 READ_FAULT = 0x80                         # the bit the stall's read fault clears (bit 7 of a word's low byte)
@@ -224,6 +229,16 @@ class OpenOCD:
 def table_ok(words): return hashlib.sha256(struct.pack("<64I", *words[:64])).hexdigest() == TABLE_SHA
 
 
+def is_variant_b(words): return hashlib.sha256(struct.pack("<64I", *words[:64])).hexdigest() == TABLE_SHA_B
+
+
+VARIANT_B = ("This is the second known DSP-updater variant (variant B, #28): it faults at the first tick instead of "
+             "waiting, so j7_nudge's save, check and nudge, which are for variant A, do not fix it. Variant B's "
+             "recovery is in tools/j7-variant-b/ (contributed by piouc, not verified by the project yet; it rewrites "
+             "a sector of the updater's flash, and a failed write there can brick the pedal, so wire J7 as a recovery "
+             "net). See docs/platform/dsp-updater-fault.md.")
+
+
 def only_read_fault(read, clean):
     """True if every word read equals the clean one, or the clean one with the read fault's bit cleared."""
     return len(read) == len(clean) and all(r == c or r == c & ~READ_FAULT for r, c in zip(read, clean))
@@ -287,6 +302,8 @@ def cmd_save(ocd, path=SAVED_TABLE):
     a, b = ocd.read32(0, TABLE_WORDS), ocd.read32(0, TABLE_WORDS)
     if a != b: raise Problem("two reads of the table differ: is the pedal running normally (not in update mode)?")
     if not table_ok(a):
+        if is_variant_b(a):
+            print(VARIANT_B); return 3
         raise Problem("the DSP's vector table isn't the one this was made for. Run save with the pedal started "
                       "normally (not in update mode); if it still says this, the updater is a different one: report it.")
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
