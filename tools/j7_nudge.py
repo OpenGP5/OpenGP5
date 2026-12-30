@@ -31,7 +31,9 @@ Needs OpenOCD (0.11 or newer) and one of these wired to J7 (--openocd PATH if `o
   --adapter st-link   an ST-Link V2 (clones work too): SWCLK -> pin 3, SWDIO -> pin 4 (no resistor), GND -> pin 1
                       (added by Gittalax, OpenGP5 #15)
   --adapter rp2040    a Raspberry Pi Pico running Raspberry Pi's debugprobe firmware: GP2 -> pin 3 (SWCLK),
-                      GP3 -> pin 4 (SWDIO, no resistor), GND -> pin 1. Not yet tested on a pedal
+                      GP3 -> pin 4 (SWDIO, no resistor), GND -> pin 1 (GP2/GP3 are the Pico's pins; another board,
+                      such as an RP2040 Zero, may map them elsewhere, so match the UF2 to the board). Tried on a
+                      pedal by Garm (RP2040 Zero)
 
 Nothing from Valeton's firmware is in this file: the table is read from the pedal and compared with a SHA-256.
 """
@@ -103,14 +105,29 @@ def openocd_cfg(adapter, port):
     return OPENOCD_CFG.format(port=port, vid_pid=ADAPTERS[adapter])
 
 
+def free_port():
+    """A free TCP port on the loopback. OpenOCD's port is chosen this way so a stale or other OpenOCD on a fixed
+    port is never picked up by mistake (reported by Garm)."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 def explain_failure(out, adapter="ft232h"):
-    """What OpenOCD's output means when it stopped before its port opened."""
+    """What OpenOCD's output means when it stopped, or stopped answering a command."""
     m = re.search(r"DPIDR (0x[0-9a-fA-F]+)", out)
     if m:
         return (f"the debug port answered (its ID, {m.group(1)}, was read: the wiring works), but the DSP didn't "
                 "power up its debug side, so nothing else can be read. Most likely the DSP itself isn't running. "
                 "Unplug the pedal, plug it in again and run `check` within a second or two; if it still fails, "
                 "report it (docs/platform/j7-recovery.md, Troubleshooting) with this output.")
+    if re.search(r"cannot read IDR|connecting DP", out):
+        rp = ("" if adapter != "rp2040" else
+              " On an RP2040 board, the debugprobe firmware must drive SWCLK and SWDIO on the pins you wired: GP2 "
+              "and GP3 on a Pico, but another board (such as an RP2040 Zero) can map them elsewhere, so use a "
+              "debugprobe UF2 built for that board or wire to the pins its firmware uses.")
+        return (f"the adapter works, but SWD reached nothing on the pedal (`cannot read IDR`). Check the wiring "
+                f"({WIRING[adapter]}) and that the pedal is powered." + rp)
     driver = ("on Windows an ST-Link uses ST's own ST-Link driver" if adapter == "st-link"
               else "the board must run Raspberry Pi's debugprobe firmware" if adapter == "rp2040"
               else "on Windows the adapter needs the WinUSB driver (Zadig)")
@@ -188,8 +205,10 @@ class OpenOCD:
                 buf += part
         except (socket.timeout, TimeoutError, ConnectionError) as e:
             self.hung = True
-            raise Problem(f"OpenOCD stopped answering (`{text.split()[0]}`: {e or 'timed out'}). Its last lines, "
-                          "please include them in a report:\n" + (self.output() or "(it printed nothing)") +
+            out = self.output()
+            hint = ("\n\n" + explain_failure(out, self.adapter)) if re.search(r"cannot read IDR|connecting DP|DPIDR", out) else ""
+            raise Problem(f"OpenOCD stopped answering (`{text.split()[0]}`: {e or 'timed out'})." + hint +
+                          "\n\nIts last lines, please include them in a report:\n" + (out or "(it printed nothing)") +
                           "\n\nUnplug the pedal to start again: everything nudge changes is in its RAM, so that undoes it.") from None
         return buf[:-1].decode(errors="replace")
 
@@ -375,14 +394,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("what", choices=["save", "check", "nudge"])
     ap.add_argument("--openocd", default=shutil.which("openocd") or "openocd")
-    ap.add_argument("--port", type=int, default=6666)
+    ap.add_argument("--port", type=int, default=0, help="OpenOCD's Tcl port (default: a free one is chosen)")
     ap.add_argument("--adapter", choices=sorted(ADAPTERS), default="ft232h")
     ap.add_argument("--table", default=str(SAVED_TABLE), help="where save keeps the clean table (default: %(default)s)")
     a = ap.parse_args(argv)
     ocd = None
     try:
         saved = None if a.what == "save" else load_saved(a.table)
-        ocd = OpenOCD(a.openocd, a.port, a.adapter)
+        ocd = OpenOCD(a.openocd, a.port or free_port(), a.adapter)
         if a.what == "save": return cmd_save(ocd, a.table)
         return cmd_check(ocd, saved, a.table) if a.what == "check" else cmd_nudge(ocd, saved, a.table)
     except FileNotFoundError:

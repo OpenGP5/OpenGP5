@@ -99,7 +99,11 @@ To prepare a Pico:
 3. Copy the file to that drive. The Pico restarts as a debug adapter.
 
 Leave the Pico's 3V3, VBUS and VSYS pins unconnected. Add `--adapter rp2040` to every `j7_nudge.py` command below.
-Disconnect any other CMSIS-DAP adapter from the computer. Other RP2040 boards can use different pins.
+Disconnect any other CMSIS-DAP adapter from the computer.
+
+A board that is not a Pico can map SWCLK and SWDIO to different pins. Use a `debugprobe` UF2 built for that board, or
+wire J7 to the GP pins its firmware uses for SWCLK and SWDIO, not GP2 and GP3. Tried on a pedal by Garm with an
+RP2040 Zero.
 
 Plug the pedal and the adapter into the same computer so they share a ground. The pedal can be powered from its USB
 cable as usual.
@@ -186,7 +190,9 @@ Run `gp5tool.py tickfix` to check the fix's state. Other flash faults still need
 - **OpenOCD can't connect** ("Error connecting DP", no DAP info): check the three wires first. If they're right,
   unplug both devices before checking the SWCLK and SWDIO connections against the pin table. On Linux, OpenOCD may need permission for USB devices (run it
   once with `sudo`, or add a udev rule for `0403:6014`, `0483:3748` for an ST-Link, or `2e8a:000c` for a Pico). On Windows, the FT232H needs
-  the WinUSB driver (Zadig); an ST-Link needs ST's ST-Link driver.
+  the WinUSB driver (Zadig); an ST-Link needs ST's ST-Link driver. On an RP2040 board that is not a Pico, the
+  debugprobe firmware may drive SWCLK and SWDIO on pins other than GP2 and GP3: use a UF2 built for that board, or
+  wire to the pins it uses (Garm, with an RP2040 Zero).
 - **`check` says the debug port answered but the DSP didn't power up its debug side**: the wiring works (the port's ID
   was read), but the debug side didn't start, most likely because the DSP itself isn't running. Unplug the pedal, plug it in again, and run
   `check` within a second or two. If it still fails, report it with what `check` printed: this is not solved yet.

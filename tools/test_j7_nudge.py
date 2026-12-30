@@ -183,6 +183,23 @@ class Test(unittest.TestCase):
         finally:
             j.TABLE_SHA_B = kept
 
+    def test_explain_failure_reads_the_output(self):
+        # a failed DP connect is explained, not buried (Garm's RP2040 report)
+        idr = j.explain_failure("Error: Error connecting DP: cannot read IDR", "ft232h")
+        self.assertIn("cannot read IDR", idr)
+        self.assertIn("wiring", idr)
+        self.assertNotIn("UF2", idr)                   # the RP2040-only note stays off other adapters
+        self.assertIn("UF2", j.explain_failure("cannot read IDR", "rp2040"))
+        # the other branches are unchanged
+        self.assertIn("ID", j.explain_failure("DPIDR 0x2ba01477", "ft232h"))
+        self.assertIn("couldn't reach", j.explain_failure("no device found", "st-link"))
+
+    def test_free_port_is_usable(self):
+        import socket
+        p = j.free_port()
+        self.assertTrue(1024 < p < 65536)
+        with socket.socket() as s: s.bind(("127.0.0.1", p))   # free right now, so a fixed port is never reused
+
     def test_no_valeton_bytes(self):
         src = open(j.__file__).read()
         self.assertNotIn("0xdb9", src.lower())         # the table is read from the pedal, never written here
